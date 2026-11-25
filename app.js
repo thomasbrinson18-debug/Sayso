@@ -185,7 +185,8 @@ async function liveCities(){
 /* ---------------- State ---------------- */
 const S = {
   tab: "explore", source: "sample", sourceChosen: false,
-  cities: [], city: null, cat: "All", sel: Object.fromEntries(DK.map(d => [d, new Set()])), school: false,
+  cities: [], city: null, cat: "All", sel: Object.fromEntries(DK.map(d => [d, new Set()])), school: false, highSchool: false,
+  college: "", // profile form: picked college name
   focus: "age_band", sort: "match", open: new Set(), query: "",
   rows: [], crowd: {}, posts: {}, dishes: {}, loading: false, error: "", note: "",
   items: [], photos: [], removedPhotos: [], // rating form: dishes [{name,stars}], photos [{path}|{file,url}]
@@ -198,6 +199,7 @@ function currentFilters(){
   const f = {};
   for (const d of DK) if (S.sel[d].size) f[d] = [...S.sel[d]];
   if (S.school && S.profile?.school) f.school = [S.profile.school];
+  if (S.highSchool && S.profile?.high_school) f.high_school = [S.profile.high_school];
   return f;
 }
 const filterCount = () => Object.keys(currentFilters()).length;
@@ -253,9 +255,12 @@ function renderFilters(){
   $("cats").innerHTML = ["All", ...CATS].map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c === S.cat}">${esc(c === "All" ? "Everything" : c)}</button>`).join("");
   $("dimFilters").innerHTML = DK.map(d => `<fieldset class="fgroup"><legend>${DIMS[d].label}</legend><div class="chips">${
     DIMS[d].opts.map(o => `<button type="button" class="chip" data-dim="${d}" data-val="${esc(o)}" aria-pressed="${S.sel[d].has(o)}">${esc(o)}</button>`).join("")}</div></fieldset>`).join("");
-  const sch = S.profile?.school;
+  const sch = S.profile?.school, hs = S.profile?.high_school;
   $("school").disabled = !sch; $("school").checked = S.school && !!sch;
-  $("schoolLabel").textContent = sch ? `Went to my school (${sch})` : "Went to my school (add it in your profile)";
+  if (sch && !collegeData) loadColleges().then(renderFilters).catch(() => {});
+  $("schoolLabel").innerHTML = sch ? `Went to my college ${logoHtml(collegeByName(sch) || { name: sch }, 20)}${esc(shortCollege(sch))}` : "Went to my college (add it in your profile)";
+  $("highSchool").disabled = !hs; $("highSchool").checked = S.highSchool && !!hs;
+  $("highSchoolLabel").textContent = hs ? `Went to my high school (${hs})` : "Went to my high school (add it in your profile)";
   $("focus").innerHTML = DK.map(d => `<option value="${d}"${d === S.focus ? " selected" : ""}>${DIMS[d].label}</option>`).join("");
   $("sort").value = S.sort;
 }
@@ -271,7 +276,7 @@ function renderList(){
     : S.query.trim() ? `${rows.length}${rows.length === 60 ? "+" : ""} ${rows.length === 1 ? "match" : "matches"} in ${S.city}`
     : S.source === "live" ? `${rows.length} rated ${word} in ${S.city}` : `${rows.length} ${word} in ${S.city}`;
   const f = currentFilters();
-  const active = Object.entries(f).flatMap(([d, v]) => d === "school" ? [v[0] + " alumni"] : v);
+  const active = Object.entries(f).flatMap(([d, v]) => d === "school" ? [shortCollege(v[0]) + " alumni"] : d === "high_school" ? [v[0] + " alumni"] : v);
   $("summary").textContent = S.note || (active.length ? `Crowd: ${active.join(" · ")}` : `No crowd filter. Pick up to ${MAX_FILTERS} traits, or tap “Like me”.`);
 
   if (S.error){ $("list").innerHTML = `<div class="empty"><h3>Something went wrong</h3><p>${esc(S.error)}</p></div>`; return; }
@@ -421,8 +426,78 @@ function fillProfileForm(){
   const cities = liveCityCache || [];
   const opts = !p.home_city || cities.includes(p.home_city) ? cities : [...cities, p.home_city];
   $("pCity").innerHTML = `<option value="">Somewhere else / prefer not to say</option>` + opts.map(c => `<option${c === p.home_city ? " selected" : ""}>${esc(c)}</option>`).join("");
-  $("pSchool").value = p.school || "";
+  S.college = p.school || ""; $("pCollegeSearch").value = "";
+  $("pHigh").value = p.high_school || "";
   $("pConsent").checked = !!p.sensitive_consent_at;
+  renderCollege();
+  if (S.college && !collegeData) loadColleges().then(renderCollege).catch(() => {});
+}
+
+/* ---------------- Colleges (U.S. Dept. of Education list, loaded on demand) ---------------- */
+let collegeData = null, collegePromise = null;
+function loadColleges(){
+  return collegePromise ||= fetch("data/colleges.json").then(r => { if (!r.ok) throw new Error("college list"); return r.json(); })
+    .then(d => (collegeData = d.rows.map(([name, city, st, domain, aka, size]) => {
+      const key = norm(name + " " + aka);
+      // initials of the main name, e.g. "University of North Carolina at Chapel Hill" -> "unc"
+      const acr = name.split(/ at |-| \(/)[0].split(/\s+/).filter(w => w && !/^(of|and|the|at|in|for|&)$/i.test(w)).map(w => w[0]).join("").toLowerCase();
+      const words = key.split(/[\s\-·,()&/.]+/).filter(Boolean);
+      if (acr.length >= 2) words.push(acr);
+      return { name, city, st, domain, aka, size: size || 0, key, words, acr,
+               akas: norm(aka).split(" · ").map(a => a.trim()).filter(Boolean) };
+    })))
+    .catch(e => { collegePromise = null; throw e; });
+}
+const collegeByName = name => collegeData?.find(c => c.name === name) || null;
+// short nickname to show next to a college, e.g. "LSU" or "Ole Miss"
+function nickname(c){
+  const parts = (c?.aka || "").split(" · ").map(a => a.trim()).filter(a => a && a.length <= 14 && a !== c.name);
+  return parts.find(a => /^[A-Z&]{2,6}$/.test(a)) || parts.sort((a, b) => a.length - b.length)[0] || "";
+}
+function shortCollege(name){ const c = collegeByName(name); return (c && nickname(c)) || name; }
+function logoHtml(c, size = 28){
+  const initials = (c?.name || "?").replace(/\(.*\)/, "").split(/[\s-]+/).filter(w => /^[A-Z]/.test(w)).map(w => w[0]).join("").slice(0, 3) || "?";
+  return c?.domain
+    ? `<span class="logo" style="--s:${size}px"><img src="https://icons.duckduckgo.com/ip3/${encodeURIComponent(c.domain)}.ico" alt="" loading="lazy" data-initials="${esc(initials)}"></span>`
+    : `<span class="logo" style="--s:${size}px"><b>${esc(initials)}</b></span>`;
+}
+// a logo that fails to load turns into the school's initials
+document.addEventListener("error", e => {
+  const img = e.target;
+  if (img?.tagName === "IMG" && img.dataset.initials !== undefined){ const b = document.createElement("b"); b.textContent = img.dataset.initials; img.replaceWith(b); }
+}, true);
+function searchColleges(q){
+  const n = norm(q); if (n.length < 2 || !collegeData) return [];
+  const words = n.split(/[\s\-·,()&/.]+/).filter(Boolean), out = [];
+  const score = (c, s) => out.push([s + c.size * 6 - norm(c.name).length / 200, c]);   // bigger schools first on ties
+  for (const c of collegeData){
+    // every typed word must start a word in the name or nicknames ("unc" shouldn't match "acupuncture")
+    if (!words.every(w => c.words.some(cw => cw.startsWith(w)))) continue;
+    const nm = norm(c.name);
+    let s = 0;
+    if (c.akas.includes(n)) s += 100;                                    // exact nickname, e.g. "lsu", "ole miss"
+    else if (c.acr === n) s += 60;                                       // exact initials, e.g. "unc"
+    if (nm.startsWith(n)) s += 10;
+    if (c.akas.some(a => a.startsWith(n))) s += 5;
+    score(c, s);
+  }
+  if (!out.length) for (const c of collegeData) if (c.key.includes(n)) score(c, 0);   // fall back to "contains"
+  return out.sort((a, b) => b[0] - a[0]).slice(0, 12).map(x => x[1]);
+}
+function renderCollege(){
+  const c = S.college ? (collegeByName(S.college) || { name: S.college }) : null;
+  $("pCollegePicked").hidden = !c;
+  if (c) $("pCollegePicked").innerHTML = `<div class="college-row">${logoHtml(c, 36)}<div><b>${esc(c.name)}</b><small>${c.city ? esc(c.city + ", " + c.st) : "Typed in"}</small></div></div><button type="button" class="btn ghost" id="pCollegeClear">Change</button>`;
+  $("pCollegeSearch").hidden = !!c;
+  const q = $("pCollegeSearch").value, show = !c && norm(q).length >= 2;
+  $("pCollegeResults").hidden = !show;
+  $("pCollegeSearch").setAttribute("aria-expanded", String(show));
+  if (!show) return;
+  if (!collegeData){ $("pCollegeResults").innerHTML = `<p>Loading colleges…</p>`; return; }
+  const res = searchColleges(q);
+  $("pCollegeResults").innerHTML = res.map(c => `<button type="button" role="option" data-college="${esc(c.name)}"><span class="college-row">${logoHtml(c)}<span><b>${esc(c.name)}</b><small>${esc(c.city)}, ${esc(c.st)}${nickname(c) ? " · " + esc(nickname(c)) : ""}</small></span></span></button>`).join("")
+    + (res.length ? "" : `<p>No U.S. college matches “${esc(q.trim())}”.</p>`)
+    + `<button type="button" class="add" data-college="__typed">Use “${esc(q.trim())}” as typed</button>`;
 }
 function renderProfile(){
   $("pSave").disabled = !S.user;
@@ -508,12 +583,32 @@ document.addEventListener("click", async e => {
       return;
     }
     for (const d of DK) S.sel[d].clear();
-    S.school = false;
+    S.school = false; S.highSchool = false;
     for (const d of ["age_band","gender"]) if (S.profile[d]) S.sel[d].add(S.profile[d]);
     S.focus = S.profile.age_band ? "age_band" : "gender"; S.note = "";
     renderFilters(); runSearch(); return;
   }
-  if (t.id === "clear"){ DK.forEach(d => S.sel[d].clear()); S.school = false; S.note = ""; renderFilters(); runSearch(); return; }
+  if (t.id === "clear"){ DK.forEach(d => S.sel[d].clear()); S.school = false; S.highSchool = false; S.note = ""; renderFilters(); runSearch(); return; }
+  if (t.dataset.college){
+    S.college = t.dataset.college === "__typed" ? $("pCollegeSearch").value.trim().slice(0, 160) : t.dataset.college;
+    $("pCollegeSearch").value = ""; renderCollege(); return;
+  }
+  if (t.id === "pCollegeClear"){ S.college = ""; renderCollege(); $("pCollegeSearch").focus(); return; }
+});
+$("pCollegeSearch").addEventListener("input", () => { renderCollege(); if (!collegeData) loadColleges().then(renderCollege).catch(() => { $("pCollegeResults").innerHTML = `<p>Couldn't load the college list. Check your connection.</p>`; }); });
+$("pCollegeSearch").addEventListener("focus", () => { loadColleges().catch(() => {}); });
+$("pCollegeSearch").addEventListener("keydown", e => {
+  if (e.key === "Enter"){ e.preventDefault(); $("pCollegeResults").querySelector("button")?.click(); }
+  if (e.key === "ArrowDown"){ e.preventDefault(); $("pCollegeResults").querySelector("button")?.focus(); }
+});
+$("pCollegeResults").addEventListener("keydown", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (e.key === "ArrowDown"){ e.preventDefault(); b.nextElementSibling?.focus?.(); }
+  if (e.key === "ArrowUp"){ e.preventDefault(); (b.previousElementSibling?.tagName === "BUTTON" ? b.previousElementSibling : $("pCollegeSearch")).focus(); }
+});
+$("highSchool").addEventListener("change", e => {
+  if (e.target.checked && filterCount() >= MAX_FILTERS){ e.target.checked = false; S.note = `You can use up to ${MAX_FILTERS} crowd traits at once.`; renderList(); return; }
+  S.highSchool = e.target.checked; S.note = ""; runSearch();
 });
 $("city").addEventListener("change", e => { S.city = e.target.value; S.open.clear(); runSearch(); });
 $("focus").addEventListener("change", e => { S.focus = e.target.value; renderList(); });
@@ -557,7 +652,8 @@ $("profileForm").addEventListener("submit", async e => {
   const next = { user_id: S.user.id };
   DK.forEach(d => next[d] = $("p_" + d).value || null);
   next.home_city = $("pCity").value.trim().slice(0, 60) || null;
-  next.school = $("pSchool").value.trim().slice(0, 80) || null;
+  next.school = S.college.trim().slice(0, 160) || null;
+  next.high_school = $("pHigh").value.trim().slice(0, 80) || null;
   const sensitive = SENSITIVE.some(d => next[d]);
   if (sensitive && !$("pConsent").checked){ msg.className = "msg err"; msg.textContent = "Tick the consent box to share politics or religion, or set them to “Prefer not to say”."; return; }
   next.sensitive_consent_at = sensitive ? (S.profile?.sensitive_consent_at || new Date().toISOString()) : null;

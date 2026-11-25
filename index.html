@@ -196,6 +196,12 @@ img{max-width:100%}
 .post-photos{display:flex;flex-wrap:wrap;gap:6px}
 .post-photos a{display:block;width:96px;height:96px;border:2px solid var(--navy);overflow:hidden}
 .post-photos img{width:100%;height:100%;object-fit:cover;display:block}
+.logo{--s:28px;width:var(--s);height:var(--s);flex:none;display:grid;place-items:center;border:1.5px solid var(--navy);background:var(--card);overflow:hidden}
+.logo img{width:72%;height:72%;object-fit:contain;display:block}
+.logo b{font-family:var(--f-mono);font-weight:600;font-size:calc(var(--s) * .3);color:var(--navy);letter-spacing:0}
+.college-row{display:flex;align-items:center;gap:10px;text-align:left;min-width:0}
+.college-row small{display:block}
+.check .logo{--s:20px;display:inline-grid;vertical-align:middle;margin:0 4px}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;padding-block:20px 32px;border-top:1px solid var(--border);color:var(--muted);font-size:12.5px}
 .foot a{color:inherit}
 .kbadge{display:inline-block;font-family:var(--f-mono);font-size:11px;background:var(--yellow);color:var(--navy);padding:1px 6px}
@@ -255,7 +261,8 @@ img{max-width:100%}
       <div class="fgroup"><span class="flabel">Type of place</span><div class="chips" id="cats"></div></div>
       <div class="crowd-head"><h2>Who's in the crowd</h2><button type="button" class="btn" id="matchMe">Like me</button></div>
       <div id="dimFilters" style="display:flex;flex-direction:column;gap:16px"></div>
-      <label class="check"><input type="checkbox" id="school"> <span id="schoolLabel">Went to my school</span></label>
+      <label class="check"><input type="checkbox" id="school"> <span id="schoolLabel">Went to my college</span></label>
+      <label class="check"><input type="checkbox" id="highSchool"> <span id="highSchoolLabel">Went to my high school</span></label>
       <button type="button" class="btn ghost" id="clear" style="align-self:flex-start">Clear crowd filters →</button>
     </aside>
     <div style="min-width:0">
@@ -325,9 +332,15 @@ img{max-width:100%}
       <h2>Your profile</h2>
       <p class="hint">Every question is optional. Skipped answers show up as “Not shared” in crowd charts.</p>
       <div class="grid2" id="pFields"></div>
+      <div class="field">
+        <span id="pCollegeLabel">College</span>
+        <div class="picked" id="pCollegePicked" hidden></div>
+        <input type="text" id="pCollegeSearch" autocomplete="off" placeholder="Search U.S. colleges, e.g. LSU or Tulane" role="combobox" aria-labelledby="pCollegeLabel" aria-expanded="false" aria-controls="pCollegeResults">
+        <div class="results" id="pCollegeResults" role="listbox" hidden></div>
+      </div>
       <div class="grid2">
         <label class="field"><span>Home city</span><select id="pCity"></select></label>
-        <label class="field"><span>School you went to</span><input type="text" id="pSchool" maxlength="80" placeholder="e.g. LSU or Catholic High"></label>
+        <label class="field"><span>High school</span><input type="text" id="pHigh" maxlength="80" placeholder="e.g. Catholic High"></label>
       </div>
       <label class="check consent"><input type="checkbox" id="pConsent"> <span>I agree to share my politics and religion answers. They are only used in anonymous group totals, and I can remove them anytime by choosing “Prefer not to say.”</span></label>
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button type="submit" class="btn primary" id="pSave">Save profile →</button><p class="msg" id="pMsg" role="status"></p></div>
@@ -359,7 +372,7 @@ img{max-width:100%}
     </div>
   </section>
 </main>
-<footer class="gutter foot"><span class="mono">Sayso · crowd ratings</span><span>Business listings © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>, CDLA Permissive 2.0</span></footer>
+<footer class="gutter foot"><span class="mono">Sayso · crowd ratings</span><span>Business listings © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>, CDLA Permissive 2.0 · College list: U.S. Department of Education (IPEDS) · School icons via DuckDuckGo</span></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
