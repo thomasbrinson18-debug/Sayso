@@ -187,6 +187,7 @@ const S = {
   tab: "explore", source: "sample", sourceChosen: false,
   cities: [], city: null, cat: "All", sel: Object.fromEntries(DK.map(d => [d, new Set()])), school: false, highSchool: false,
   college: "", // profile form: picked college name
+  authMode: "signin", afterAuth: null, // sign-in page: "signin" | "signup" | "reset"
   focus: "age_band", sort: "match", open: new Set(), query: "",
   rows: [], crowd: {}, posts: {}, dishes: {}, loading: false, error: "", note: "",
   items: [], photos: [], removedPhotos: [], // rating form: dishes [{name,stars}], photos [{path}|{file,url}]
@@ -334,6 +335,7 @@ function renderChrome(){
   b.hidden = S.source !== "sample";
   b.innerHTML = `<span class="tag mono">Sample data</span><span>Invented places and reviewers so you can try the filters.</span> <button type="button" data-src="live">Switch to live ratings</button>`;
   $("authBtn").textContent = S.user ? "Sign out" : "Sign in";
+  if (S.tab === "signin") renderAuth();
 }
 
 /* ---------------- Rate ---------------- */
@@ -502,6 +504,8 @@ function renderCollege(){
 function renderProfile(){
   $("pSave").disabled = !S.user;
   if (!S.user){ $("pMsg").className = "msg"; $("pMsg").innerHTML = `Sign in to save your profile. <button type="button" class="btn ghost" data-go="signin" style="padding:0">Sign in →</button>`; }
+  $("pWho").hidden = !S.user;
+  if (S.user) $("pWho").textContent = `Signed in as ${S.user.email || "you"}${S.user.app_metadata?.provider === "google" ? " with Google" : ""}`;
 }
 async function loadProfile(){
   if (!S.user){ S.profile = null; fillProfileForm(); return; }
@@ -549,9 +553,10 @@ document.addEventListener("click", async e => {
     render(); refreshExplore(); return;
   }
   if (t.id === "authBtn"){
-    if (S.user){ await sb.auth.signOut(); } else { S.tab = "signin"; render(); $("email").focus(); }
+    if (S.user){ await sb.auth.signOut(); } else { S.tab = "signin"; S.authMode = "signin"; render(); $("email").focus(); }
     return;
   }
+  if (t.dataset.mode){ S.authMode = t.dataset.mode; setAuthMsg(""); renderAuth(); $("email").focus(); return; }
   if (t.dataset.cat){ S.cat = t.dataset.cat; S.note = ""; renderFilters(); runSearch(); return; }
   if (t.dataset.dim){
     const d = t.dataset.dim, s = S.sel[d], v = t.dataset.val;
@@ -635,15 +640,94 @@ $("stars").innerHTML = [1,2,3,4,5].map(n => `<input type="radio" name="stars" id
 $("stars").addEventListener("change", e => { S.stars = +e.target.value; renderRate(); });
 $("kText").textContent = K;
 
+/* ---------------- Accounts: email + password, Google, reset ---------------- */
+const HERE = () => location.origin + location.pathname;
+const MIN_PW = 8;
+let authSettings = null;     // what's switched on in Supabase (Google, email confirmation)
+fetch(`${SB_URL}/auth/v1/settings`, { headers: { apikey: SB_KEY } }).then(r => r.ok ? r.json() : null)
+  .then(s => { authSettings = s; renderAuth(); }).catch(() => {});
+function setAuthMsg(text, kind = ""){ const m = $("sMsg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = text; }
+function renderAuth(){
+  const m = S.authMode;
+  $("signinForm").hidden = m === "reset"; $("resetForm").hidden = m !== "reset";
+  $("modeSignin").setAttribute("aria-selected", String(m === "signin"));
+  $("modeSignup").setAttribute("aria-selected", String(m === "signup"));
+  $("authTitle").textContent = m === "signup" ? "Create your account" : "Sign in";
+  $("password").setAttribute("autocomplete", m === "signup" ? "new-password" : "current-password");
+  $("pwHint").hidden = m !== "signup";
+  $("sSubmit").textContent = m === "signup" ? "Create account →" : "Sign in →";
+  $("forgotBtn").hidden = m === "signup";
+  // hide the Google button until it's switched on in Supabase
+  $("googleWrap").hidden = !authSettings?.external?.google;
+}
+function friendlyAuthError(err){
+  const t = String(err?.message || err || "");
+  if (/invalid login credentials/i.test(t)) return "That email and password don't match. Try again, or use “Forgot password?”.";
+  if (/email not confirmed/i.test(t)) return "Confirm your email first: check your inbox for the link we sent.";
+  if (/already registered|already been registered/i.test(t)) return "There's already an account with that email. Sign in instead.";
+  if (/rate limit/i.test(t)) return "Too many tries. Wait a minute and try again.";
+  if (/password/i.test(t) && /(short|weak|characters)/i.test(t)) return `Pick a password with at least ${MIN_PW} characters.`;
+  return t || "Something went wrong. Check your connection and try again.";
+}
+const validEmail = s => /^\S+@\S+\.\S+$/.test(s);
+
 $("signinForm").addEventListener("submit", async e => {
   e.preventDefault();
-  const email = $("email").value.trim(), msg = $("sMsg");
-  if (!/^\S+@\S+\.\S+$/.test(email)){ msg.className = "msg err"; msg.textContent = "Enter a valid email address."; return; }
-  $("sSubmit").disabled = true; msg.className = "msg"; msg.textContent = "Sending…";
-  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
+  const email = $("email").value.trim(), password = $("password").value, signup = S.authMode === "signup";
+  if (!validEmail(email)){ setAuthMsg("Enter a valid email address.", "err"); $("email").focus(); return; }
+  if (signup && password.length < MIN_PW){ setAuthMsg(`Pick a password with at least ${MIN_PW} characters.`, "err"); $("password").focus(); return; }
+  if (!signup && !password){ setAuthMsg("Enter your password.", "err"); $("password").focus(); return; }
+  $("sSubmit").disabled = true; setAuthMsg(signup ? "Creating your account…" : "Signing in…");
+  try {
+    if (signup){
+      const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: HERE() } });
+      if (error) throw error;
+      if (data.session){ S.afterAuth = "profile"; setAuthMsg(""); }                       // signed straight in
+      else if (data.user && (data.user.identities || []).length === 0) setAuthMsg("There's already an account with that email. Sign in instead.", "err");
+      else setAuthMsg("Almost done: check your email and click the link to confirm your account.", "ok");
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      setAuthMsg("");
+    }
+  } catch (err){ setAuthMsg(friendlyAuthError(err), "err"); }
   $("sSubmit").disabled = false;
-  if (error){ msg.className = "msg err"; msg.textContent = error.message; return; }
-  msg.className = "msg ok"; msg.textContent = "Check your email for a sign-in link. You can close this tab.";
+});
+$("googleBtn").addEventListener("click", async () => {
+  setAuthMsg("Opening Google…");
+  const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: HERE() } });
+  if (error) setAuthMsg(friendlyAuthError(error), "err");
+});
+$("pwToggle").addEventListener("click", () => {
+  const show = $("password").type === "password";
+  $("password").type = show ? "text" : "password"; $("pwToggle").textContent = show ? "Hide" : "Show";
+});
+$("forgotBtn").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  if (!validEmail(email)){ setAuthMsg("Type your email above, then tap “Forgot password?” again.", "err"); $("email").focus(); return; }
+  setAuthMsg("Sending…");
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: HERE() });
+  if (error) setAuthMsg(friendlyAuthError(error), "err");
+  else setAuthMsg("If there's an account for that email, a reset link is on its way.", "ok");
+});
+$("linkBtn").addEventListener("click", async () => {
+  const email = $("email").value.trim();
+  if (!validEmail(email)){ setAuthMsg("Type your email above first.", "err"); $("email").focus(); return; }
+  setAuthMsg("Sending…");
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: HERE(), shouldCreateUser: S.authMode === "signup" } });
+  if (error) setAuthMsg(friendlyAuthError(error), "err");
+  else setAuthMsg("Check your email for a sign-in link. You can close this tab.", "ok");
+});
+$("resetForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const pw = $("newPassword").value, m = $("resetMsg");
+  if (pw.length < MIN_PW){ m.className = "msg err"; m.textContent = `Pick a password with at least ${MIN_PW} characters.`; return; }
+  $("resetSubmit").disabled = true; m.className = "msg"; m.textContent = "Saving…";
+  const { error } = await sb.auth.updateUser({ password: pw });
+  $("resetSubmit").disabled = false;
+  if (error){ m.className = "msg err"; m.textContent = friendlyAuthError(error); return; }
+  $("newPassword").value = ""; m.textContent = "";
+  S.authMode = "signin"; S.tab = "explore"; render();
 });
 
 $("profileForm").addEventListener("submit", async e => {
@@ -721,12 +805,19 @@ $("rateForm").addEventListener("submit", async e => {
 });
 
 /* ---------------- Start ---------------- */
-sb.auth.onAuthStateChange((_event, session) => {
+sb.auth.onAuthStateChange((event, session) => {
   const was = S.user?.id;
   S.user = session?.user || null;
-  if (S.user?.id !== was){
+  if (event === "PASSWORD_RECOVERY"){ S.tab = "signin"; S.authMode = "reset"; }    // arrived from a reset-password email
+  if (S.user?.id !== was || event === "PASSWORD_RECOVERY"){
     loadProfile().then(() => {
-      if (S.tab === "signin" && S.user) S.tab = "explore";
+      const justSignedIn = S.user && (S.tab === "signin" || event === "SIGNED_IN") && S.authMode !== "reset";
+      if (justSignedIn){
+        // new accounts (no profile yet) go set one up; everyone else goes back to exploring
+        const next = S.afterAuth || (S.profile ? (S.tab === "signin" ? "explore" : S.tab) : "profile");
+        S.tab = next; S.afterAuth = null; S.authMode = "signin";
+        if (next === "profile" && !S.profile){ $("pMsg").className = "msg ok"; $("pMsg").textContent = "Welcome to Sayso! Add whatever you're comfortable sharing, then save."; }
+      }
       render();
     });
   }
