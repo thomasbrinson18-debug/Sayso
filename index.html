@@ -49,7 +49,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .spacer{flex:1}
 .seg{display:flex;border:1px solid var(--navy)}
 .seg button{border:0;background:transparent;padding:7px 10px;cursor:pointer;font-family:var(--f-mono);font-size:11px;text-transform:uppercase;letter-spacing:.12em}
-.seg button[aria-pressed="true"]{background:var(--navy);color:var(--on-navy)}
+.seg button[aria-pressed="true"],.seg button[aria-selected="true"]{background:var(--navy);color:var(--on-navy)}
 
 /* Hero */
 .hero{background:var(--navy);color:var(--on-navy);text-align:center;padding-block:36px 64px}
@@ -416,6 +416,7 @@ img{max-width:100%}
 <footer class="gutter foot"><span class="mono">Sayso · crowd ratings</span><span>Business listings © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>, CDLA Permissive 2.0 · College list: U.S. Department of Education (IPEDS) · School icons via DuckDuckGo</span></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js"></script>
+<!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
+<script src="app.js?v=2026-11-30.1"></script>
 </body>
 </html>

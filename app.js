@@ -438,7 +438,7 @@ function fillProfileForm(){
 /* ---------------- Colleges (U.S. Dept. of Education list, loaded on demand) ---------------- */
 let collegeData = null, collegePromise = null;
 function loadColleges(){
-  return collegePromise ||= fetch("data/colleges.json").then(r => { if (!r.ok) throw new Error("college list"); return r.json(); })
+  return collegePromise ||= fetch("data/colleges.json?v=2024.2").then(r => { if (!r.ok) throw new Error("college list"); return r.json(); })
     .then(d => (collegeData = d.rows.map(([name, city, st, domain, aka, size]) => {
       const key = norm(name + " " + aka);
       // initials of the main name, e.g. "University of North Carolina at Chapel Hill" -> "unc"
