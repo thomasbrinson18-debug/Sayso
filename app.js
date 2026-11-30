@@ -255,7 +255,20 @@ async function runSearch(){
   }
 }
 
+/* ---------------- Share to see ----------------
+   You can only filter by, and see breakdowns for, traits you've answered in your profile.
+   The database enforces this too; sample mode (invented data) stays fully open. */
+const canSee = d => S.source === "sample" || (d === "school" ? mySchools().length > 0 : !!S.profile?.[d]);
+const visibleDims = () => DK.filter(canSee);
+const LOCK = `<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg>`;
+function unlockLink(text){ return `<button type="button" class="linkish" data-go="${S.user ? "profile" : "signin"}">${esc(text)}</button>`; }
+function lockedSummary(){
+  const locked = [...DK, "school"].filter(d => !canSee(d)).map(d => d === "school" ? "college" : DIMS[d].label.toLowerCase());
+  if (!locked.length || locked.length === DK.length + 1) return "";
+  return `<p class="locked-note">${LOCK}<span>Hidden because you haven't shared them: ${esc(locked.join(", "))}. ${unlockLink("Add them to your profile")} to see them.</span></p>`;
+}
 function compBar(placeId, dim, ratings){
+  if (!canSee(dim)) return `<p class="locked-note">${LOCK}<span>${unlockLink("Share your " + DIMS[dim].label.toLowerCase())} to see this.</span></p>`;
   if (ratings < K) return `<div class="bar-empty">Fewer than ${K} ratings, so the crowd stays hidden</div>`;
   const c = S.crowd[placeId];
   if (!c) return `<div class="bar-empty">Loading crowd…</div>`;
@@ -286,15 +299,20 @@ function renderFilters(){
   $("city").innerHTML = S.cities.length ? S.cities.map(c => `<option${c === S.city ? " selected" : ""}>${esc(c)}</option>`).join("") : `<option>No places yet</option>`;
   $("city").disabled = !S.cities.length;
   $("cats").innerHTML = ["All", ...CATS].map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c === S.cat}">${esc(c === "All" ? "Everything" : c)}</button>`).join("");
-  $("dimFilters").innerHTML = DK.map(d => `<fieldset class="fgroup"><legend>${DIMS[d].label}</legend><div class="chips">${
-    DIMS[d].opts.map(o => `<button type="button" class="chip" data-dim="${d}" data-val="${esc(o)}" aria-pressed="${S.sel[d].has(o)}">${esc(o)}</button>`).join("")}</div></fieldset>`).join("");
+  for (const d of DK) if (!canSee(d)) S.sel[d].clear();   // a trait you stopped sharing can't stay filtered
+  $("dimFilters").innerHTML = DK.map(d => `<fieldset class="fgroup"><legend>${DIMS[d].label}</legend>${canSee(d)
+    ? `<div class="chips">${DIMS[d].opts.map(o => `<button type="button" class="chip" data-dim="${d}" data-val="${esc(o)}" aria-pressed="${S.sel[d].has(o)}">${esc(o)}</button>`).join("")}</div>`
+    : `<p class="locked-note">${LOCK}<span>${unlockLink(S.user ? "Share your " + DIMS[d].label.toLowerCase() : "Sign in and share yours")} to filter by it.</span></p>`}</fieldset>`).join("");
   const schools = mySchools();
   $("school").disabled = !schools.length; $("school").checked = S.school && schools.length > 0;
   if (schools.length && !collegeData) loadColleges().then(renderFilters).catch(() => {});
   $("schoolLabel").innerHTML = schools.length
     ? `Went to my school ` + schools.map(s => `${logoHtml(collegeByName(s) || { name: s }, 20)}${esc(shortCollege(s))}`).join(" or ")
     : "Went to my school (add your college in your profile)";
-  $("focus").innerHTML = DK.map(d => `<option value="${d}"${d === S.focus ? " selected" : ""}>${DIMS[d].label}</option>`).join("");
+  const vis = visibleDims();
+  if (!vis.includes(S.focus)) S.focus = vis[0] || "age_band";
+  $("focus").innerHTML = vis.length ? vis.map(d => `<option value="${d}"${d === S.focus ? " selected" : ""}>${DIMS[d].label}</option>`).join("") : `<option>Nothing shared yet</option>`;
+  $("focus").disabled = !vis.length;
   $("sort").value = S.sort;
 }
 
@@ -341,9 +359,12 @@ function renderList(){
           <div class="ratings"><span>${r.avg_stars != null ? `<span class="st">★ ${(+r.avg_stars).toFixed(1)}</span> <small>(${r.ratings} rating${r.ratings === 1 ? "" : "s"})</small>` : "<small>No ratings yet</small>"}</span>${crowdRt}</div></div>
         <div class="fig">${fig}</div>
       </div>
-      <div class="strip"><span class="strip-label">${DIMS[S.focus].label}</span>${compBar(r.place_id, S.focus, r.ratings)}</div>
-      ${open ? `<div class="detail">${DK.filter(d => d !== S.focus).map(d => `<div class="strip"><span class="strip-label">${DIMS[d].label}</span>${compBar(r.place_id, d, r.ratings)}</div>`).join("")}
-        ${collegesHtml(r.place_id)}
+      ${canSee(S.focus)
+        ? `<div class="strip"><span class="strip-label">${DIMS[S.focus].label}</span>${compBar(r.place_id, S.focus, r.ratings)}</div>`
+        : `<p class="locked-note">${LOCK}<span>${unlockLink(S.user ? "Answer a few profile questions" : "Sign in and answer a few questions")} to see who goes here. You see the traits you share.</span></p>`}
+      ${open ? `<div class="detail">${visibleDims().filter(d => d !== S.focus).map(d => `<div class="strip"><span class="strip-label">${DIMS[d].label}</span>${compBar(r.place_id, d, r.ratings)}</div>`).join("")}
+        ${lockedSummary()}
+        ${canSee("school") ? collegesHtml(r.place_id) : ""}
         ${dishes.length ? `<div class="notes"><span class="strip-label">Top dishes</span><ol class="top-dishes">${dishes.map((d, i) => `<li><span class="rk">${i + 1}</span><span><b>${esc(d.dish)}</b> <span class="st">★ ${(+d.avg_stars).toFixed(1)}</span></span><small>${d.orders} order${d.orders === 1 ? "" : "s"}</small></li>`).join("")}</ol></div>` : ""}
         ${posts.length ? `<div class="notes"><span class="strip-label">Recent posts</span>${posts.map(x => `<div class="post">
             <div><span class="nst">★ ${x.stars}</span><small class="meta">${esc(FREQ[x.freq] || "")}${x.posted_on ? " · " + esc(x.posted_on) : ""}</small></div>
@@ -366,7 +387,7 @@ function renderChrome(){
   $("srcLive").setAttribute("aria-pressed", S.source === "live");
   const b = $("banner");
   b.hidden = S.source !== "sample";
-  b.innerHTML = `<span class="tag mono">Sample data</span><span>Invented places and reviewers so you can try the filters.</span> <button type="button" data-src="live">Switch to live ratings</button>`;
+  b.innerHTML = `<span class="tag mono">Sample data</span><span>Invented places and reviewers, with every filter unlocked so you can try them. On live ratings you see the traits you share.</span> <button type="button" data-src="live">Switch to live ratings</button>`;
   $("authBtn").textContent = S.user ? "Sign out" : "Sign in";
   if (S.tab === "signin") renderAuth();
 }
@@ -796,6 +817,7 @@ $("profileForm").addEventListener("submit", async e => {
     return;
   }
   S.profile = data; msg.className = "msg ok"; msg.textContent = "Saved. Only you can see this.";
+  S.crowd = {}; if (S.source === "live") runSearch();   // what you can see depends on what you share
   renderChrome();
 });
 
@@ -911,8 +933,9 @@ sb.auth.onAuthStateChange((event, session) => {
         // new accounts (no profile yet) go set one up; everyone else goes back to exploring
         const next = S.afterAuth || (S.profile ? (S.tab === "signin" ? "explore" : S.tab) : "profile");
         S.tab = next; S.afterAuth = null; S.authMode = "signin";
-        if (next === "profile" && !S.profile){ $("pMsg").className = "msg ok"; $("pMsg").textContent = "Welcome to Sayso! Add whatever you're comfortable sharing, then save."; }
+        if (next === "profile" && !S.profile){ $("pMsg").className = "msg ok"; $("pMsg").textContent = "Welcome to Sayso! Add whatever you're comfortable sharing, then save. You'll see crowd data for the traits you share."; }
       }
+      S.crowd = {}; if (S.source === "live" && S.city) runSearch();   // crowd visibility follows your profile
       render();
     });
   }
