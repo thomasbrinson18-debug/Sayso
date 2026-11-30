@@ -214,10 +214,6 @@ img{max-width:100%}
 .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .auth-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;border-top:1px solid var(--border);padding-top:12px}
 .who{font-size:13px;color:var(--muted);margin:0}
-.at{display:grid;place-items:center;padding:0 10px;border:2px solid var(--navy);border-right:0;background:var(--secondary);font-family:var(--f-mono);font-weight:600}
-.me{border:0;background:none;cursor:pointer;font-family:var(--f-mono);font-size:12px;letter-spacing:.06em;color:var(--navy);padding:6px 4px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.me:hover{text-decoration:underline}
-.hint.ok{color:var(--good)} .hint.err{color:var(--red)}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;padding-block:20px 32px;border-top:1px solid var(--border);color:var(--muted);font-size:12.5px}
 .foot a{color:inherit}
 .kbadge{display:inline-block;font-family:var(--f-mono);font-size:11px;background:var(--yellow);color:var(--navy);padding:1px 6px}
@@ -256,7 +252,6 @@ img{max-width:100%}
       <button type="button" id="srcSample" aria-pressed="true">Sample</button>
       <button type="button" id="srcLive" aria-pressed="false">Live</button>
     </div>
-    <button type="button" class="me" id="me" data-go="profile" hidden></button>
     <button type="button" class="btn primary" id="authBtn">Sign in</button>
   </div>
 </header>
@@ -347,11 +342,6 @@ img{max-width:100%}
     <form class="form" id="profileForm" novalidate>
       <h2>Your profile</h2>
       <p class="who" id="pWho" hidden></p>
-      <div class="field">
-        <label for="pUser">Username</label>
-        <div class="pw"><span class="at" aria-hidden="true">@</span><input type="text" id="pUser" maxlength="20" autocomplete="username" spellcheck="false" autocapitalize="off" placeholder="yourname" aria-describedby="pUserHint"></div>
-        <p class="hint" id="pUserHint">Only you see this. 3–20 letters, numbers, _ or .</p>
-      </div>
       <p class="hint">Every question is optional. Skipped answers show up as “Not shared” in crowd charts.</p>
       <div class="grid2" id="pFields"></div>
       <div class="field">
@@ -426,6 +416,6 @@ img{max-width:100%}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-11-30.2"></script>
+<script src="app.js?v=2026-11-30.3"></script>
 </body>
 </html>
