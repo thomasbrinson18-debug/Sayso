@@ -1,0 +1,34 @@
+/* Shared look for Sayso's legal pages (matches the app's Sayso system). */
+:root{
+  color-scheme:light;
+  --navy:oklch(21.3% .0447 249.5); --cream:oklch(96.9% .0045 128); --card:oklch(100% 0 0);
+  --border:oklch(87.7% .008 128); --muted:oklch(50% .02 250); --yellow:oklch(84.5% .1665 85.9);
+  --f-display:Poppins, ui-sans-serif, system-ui, sans-serif;
+  --f-body:Inter, ui-sans-serif, system-ui, sans-serif;
+  --f-mono:"IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--navy);font-family:var(--f-body);font-size:16px;line-height:1.65}
+.bar{border-bottom:1px solid var(--border);background:var(--cream)}
+.bar a{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--navy);font-family:var(--f-display);font-weight:800;text-transform:uppercase;font-size:17px}
+.bar img{width:24px;height:auto}
+.wrap{max-width:760px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.bar .wrap{padding-block:14px}
+main.wrap{padding-block:32px 64px}
+.tag{display:inline-block;background:var(--yellow);font-family:var(--f-mono);font-size:11px;text-transform:uppercase;letter-spacing:.12em;padding:4px 8px}
+h1{font-family:var(--f-display);font-weight:800;font-size:clamp(30px,6vw,44px);line-height:1.1;letter-spacing:-.02em;margin:14px 0 6px;text-wrap:balance}
+h2{font-family:var(--f-display);font-weight:700;font-size:21px;margin:36px 0 8px;text-wrap:balance}
+.meta{font-family:var(--f-mono);font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.draft{background:var(--card);border:1px dashed var(--border);border-left:4px solid var(--yellow);padding:12px 16px;margin:20px 0;font-size:14px}
+.summary{background:var(--card);border:1px solid var(--border);border-radius:1rem;padding:16px 20px;margin:20px 0}
+.summary ul{margin:6px 0 0;padding-left:20px}
+p,li{max-width:68ch}
+ul{padding-left:22px}
+li{margin:4px 0}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}
+th,td{text-align:left;border-bottom:1px solid var(--border);padding:8px 10px;vertical-align:top}
+th{font-family:var(--f-mono);font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:500}
+.table{overflow-x:auto}
+a{color:var(--navy)}
+footer{border-top:1px solid var(--border);color:var(--muted);font-size:13px}
+footer .wrap{padding-block:20px 32px;display:flex;gap:16px;flex-wrap:wrap}
