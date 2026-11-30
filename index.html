@@ -232,6 +232,9 @@ img{max-width:100%}
 .about .lead{font-size:16.5px;line-height:1.6}
 .steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;max-width:62ch}
 .steps li::marker{font-family:var(--f-mono);font-weight:600}
+.lock-note{display:flex;gap:6px;align-items:flex-start;font-size:12px;color:var(--muted);line-height:1.4}
+.lock-note svg{margin-top:2px;color:var(--navy)}
+select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cursor:not-allowed}
 .danger{border-color:var(--red);border-style:dashed}
 .danger h2{font-size:20px}
 .del-list{margin:0;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:2px}
@@ -368,6 +371,7 @@ img{max-width:100%}
       <h2>Your profile</h2>
       <p class="who" id="pWho" hidden></p>
       <p class="hint">Every question is optional. <b>You see what you share:</b> you can only filter by and see crowd breakdowns for the traits you answer here. Skipped answers show up as “Not shared” in other people's charts.</p>
+      <p class="hint"><b>Answers lock for 60 days</b> once you set them, so nobody can switch traits to peek at other crowds. You can remove an answer anytime, but then you can't add it back for 60 days.</p>
       <div class="grid2" id="pFields"></div>
       <div id="schoolsWrap" class="schools" hidden>
         <div class="field">
@@ -429,7 +433,7 @@ img{max-width:100%}
 
       <h3>How it works</h3>
       <ol class="steps">
-        <li><b>Share what you're comfortable with.</b> Age, gender, politics, religion, education, income, college. Every answer is optional.</li>
+        <li><b>Share what you're comfortable with.</b> Age, gender, politics, religion, education, income, college. Every answer is optional, and answers lock for 60 days so crowds stay honest.</li>
         <li><b>Rate the places you go.</b> Stars, how often you go, what you ordered and a photo if you like.</li>
         <li><b>See the crowd.</b> Filter any place by who rates it, and see what people like you think of it.</li>
       </ol>
@@ -503,6 +507,6 @@ img{max-width:100%}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-11-30.9"></script>
+<script src="app.js?v=2026-11-30.10"></script>
 </body>
 </html>

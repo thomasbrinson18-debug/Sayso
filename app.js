@@ -476,9 +476,34 @@ function renderRate(){
 }
 
 /* ---------------- Profile ---------------- */
+/* ---------------- 60-day answer lock (the database enforces this too) ----------------
+   Setting or changing an answer locks it for 60 days. Removing is always allowed,
+   but a removed answer can't be added back for 60 days. */
+const LOCK_DAYS = 60;
+const TRAIT_KEY = { college: "school", grad: "grad_school" };
+const TRAIT_LABEL = { ...Object.fromEntries(DK.map(d => [d, DIMS[d].label])), school: "College", grad_school: "Grad school" };
+function lockUntil(field){
+  const t = S.profile?.trait_changed_at?.[field]; if (!t) return null;
+  const until = new Date(new Date(t).getTime() + LOCK_DAYS * 864e5);
+  return until > new Date() ? until : null;
+}
+const fmtDate = d => d.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
 function fillProfileForm(){
   const p = S.profile || {};
-  $("pFields").innerHTML = DK.map(d => `<label class="field"><span>${DIMS[d].label}</span><select id="p_${d}"><option value="">Prefer not to say</option>${DIMS[d].opts.map(o => `<option${p[d] === o ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`).join("");
+  $("pFields").innerHTML = DK.map(d => {
+    const v = p[d] || "", until = lockUntil(d);
+    let opts, note = "", disabled = false;
+    if (until && v){            // locked with an answer: keep it or remove it
+      opts = `<option value="">Prefer not to say (remove)</option><option selected>${esc(v)}</option>`;
+      note = `Locked until ${fmtDate(until)}. You can still remove it.`;
+    } else if (until){          // recently removed: can't add back yet
+      opts = `<option value="">Prefer not to say</option>`; disabled = true;
+      note = `You can add this again on ${fmtDate(until)}.`;
+    } else {
+      opts = `<option value="">Prefer not to say</option>` + DIMS[d].opts.map(o => `<option${v === o ? " selected" : ""}>${esc(o)}</option>`).join("");
+    }
+    return `<label class="field"><span>${DIMS[d].label}</span><select id="p_${d}"${disabled ? " disabled" : ""}>${opts}</select>${note ? `<small class="lock-note">${LOCK}<span>${esc(note)}</span></small>` : ""}</label>`;
+  }).join("");
   const cities = liveCityCache || [];
   const opts = !p.home_city || cities.includes(p.home_city) ? cities : [...cities, p.home_city];
   $("pCity").innerHTML = `<option value="">Somewhere else / prefer not to say</option>` + opts.map(c => `<option${c === p.home_city ? " selected" : ""}>${esc(c)}</option>`).join("");
@@ -551,8 +576,21 @@ function renderPicker(which){
   const { pre, key } = PICKERS[which], val = S[key];
   const c = val ? (collegeByName(val) || { name: val }) : null;
   $(pre + "Picked").hidden = !c;
-  if (c) $(pre + "Picked").innerHTML = `<div class="college-row">${logoHtml(c, 36)}<div><b>${esc(c.name)}</b><small>${c.city ? esc(c.city + ", " + c.st) : "Typed in"}</small></div></div><button type="button" class="btn ghost" data-clear="${which}">Change</button>`;
+  const field = TRAIT_KEY[which], until = lockUntil(field), saved = S.profile?.[field] || "";
+  if (c) $(pre + "Picked").innerHTML = `<div class="college-row">${logoHtml(c, 36)}<div><b>${esc(c.name)}</b><small>${c.city ? esc(c.city + ", " + c.st) : "Typed in"}${until ? ` · locked until ${esc(fmtDate(until))}` : ""}</small></div></div><button type="button" class="btn ghost" data-clear="${which}">${until ? "Remove" : "Change"}</button>`;
   $(pre + "Search").hidden = !!c;
+  // locked: either it was just removed here (offer Undo) or it was removed earlier (can't add back yet)
+  const lockedEmpty = !c && until;
+  $(pre + "Search").disabled = !!lockedEmpty;
+  if (lockedEmpty){
+    $(pre + "Search").placeholder = saved ? "Removed. Save to confirm." : `You can add this again on ${fmtDate(until)}`;
+    $(pre + "Results").hidden = false;
+    $(pre + "Results").innerHTML = saved
+      ? `<p>${LOCK} Removing it means you can't add a ${esc(TRAIT_LABEL[field].toLowerCase())} again for ${LOCK_DAYS} days. <button type="button" class="linkish" data-undo="${which}">Undo</button></p>`
+      : `<p>${LOCK} You removed this recently, so you can add it again on ${esc(fmtDate(until))}.</p>`;
+    return;
+  }
+  $(pre + "Search").placeholder = which === "grad" ? "Search U.S. schools, e.g. Tulane or LSU Law" : "Search U.S. colleges, e.g. LSU or Tulane";
   const q = $(pre + "Search").value, show = !c && norm(q).length >= 2;
   $(pre + "Results").hidden = !show;
   $(pre + "Search").setAttribute("aria-expanded", String(show));
@@ -666,6 +704,8 @@ document.addEventListener("click", async e => {
     $(pre + "Search").value = ""; renderPicker(which); return;
   }
   if (t.dataset.clear){ const which = t.dataset.clear, { pre, key } = PICKERS[which]; S[key] = ""; renderPicker(which); $(pre + "Search").focus(); return; }
+  if (t.dataset.undo){ const which = t.dataset.undo, { key } = PICKERS[which]; S[key] = S.profile?.[TRAIT_KEY[which]] || ""; renderPicker(which); return; }
+  if (t.id === "pConfirmSave"){ S.lockConfirmed = true; $("profileForm").requestSubmit(); return; }
 });
 $("pFields").addEventListener("change", e => { if (e.target.id === "p_education") renderSchoolsVisibility(); });
 for (const [which, { pre }] of Object.entries(PICKERS)){
@@ -808,15 +848,23 @@ $("profileForm").addEventListener("submit", async e => {
   const sensitive = SENSITIVE.some(d => next[d]);
   if (sensitive && !$("pConsent").checked){ msg.className = "msg err"; msg.textContent = "Tick the consent box to share politics or religion, or set them to “Prefer not to say”."; return; }
   next.sensitive_consent_at = sensitive ? (S.profile?.sensitive_consent_at || new Date().toISOString()) : null;
+  // anything being set or changed locks for 60 days, so ask first
+  const locking = [...DK, "school", "grad_school"].filter(f => next[f] && next[f] !== (S.profile?.[f] || null));
+  if (locking.length && !S.lockConfirmed){
+    msg.className = "msg";
+    msg.innerHTML = `These answers will lock for ${LOCK_DAYS} days: <b>${esc(locking.map(f => TRAIT_LABEL[f]).join(", "))}</b>. <button type="button" class="btn ghost" id="pConfirmSave" style="padding:0">Yes, save →</button>`;
+    return;
+  }
+  S.lockConfirmed = false;
   $("pSave").disabled = true; msg.className = "msg"; msg.textContent = "Saving…";
   const { data, error } = await sb.from("profiles").upsert(next).select().single();
   $("pSave").disabled = false;
   if (error){
     msg.className = "msg err";
-    msg.textContent = "Couldn't save: " + error.message;
+    msg.textContent = /again on/.test(error.message || "") ? error.message + "." : "Couldn't save: " + error.message;
     return;
   }
-  S.profile = data; msg.className = "msg ok"; msg.textContent = "Saved. Only you can see this.";
+  S.profile = data; fillProfileForm(); msg.className = "msg ok"; msg.textContent = "Saved. Only you can see this.";
   S.crowd = {}; if (S.source === "live") runSearch();   // what you can see depends on what you share
   renderChrome();
 });
