@@ -71,6 +71,26 @@ const SAMPLE = (() => {
   });
   return { places, reviews };
 })();
+// sample schools: use official names (so logos show), only for Bachelor's/Graduate, plus a grad school for some Graduates
+const OFFICIAL = {
+  "UT Austin": "The University of Texas at Austin", "Texas A&M": "Texas A&M University-College Station", "Texas State": "Texas State University",
+  "Baylor": "Baylor University", "Rice": "Rice University", "Northwestern": "Northwestern University", "UChicago": "University of Chicago",
+  "UIUC": "University of Illinois Urbana-Champaign", "Loyola": "Loyola University Chicago", "DePaul": "DePaul University",
+  "Vanderbilt": "Vanderbilt University", "Belmont": "Belmont University", "Lipscomb": "Lipscomb University",
+  "UT Knoxville": "The University of Tennessee-Knoxville", "MTSU": "Middle Tennessee State University",
+};
+(() => {
+  const r = rng(777), cityOf = Object.fromEntries(SAMPLE_PLACES.map(([city], i) => ["s" + i, city]));
+  for (const rv of SAMPLE.reviews){
+    const deg = rv.education === "Bachelor's" || rv.education === "Graduate";
+    rv.school = deg && rv.school ? OFFICIAL[rv.school] : null;
+    rv.grad_school = null;
+    if (rv.education === "Graduate" && r() < .7){
+      const g = OFFICIAL[pick(r, SCHOOLS[cityOf[rv.place_id]], [3, 3, 2, 2, 1])];
+      if (g !== rv.school) rv.grad_school = g;
+    }
+  }
+})();
 // sample dishes for the sample restaurants (own random stream so other sample numbers don't change)
 const SAMPLE_MENUS = {
   "Pho Lucky": ["Pho tai", "Bún bò Huế", "Spring rolls", "Lemongrass chicken banh mi", "Vietnamese iced coffee"],
@@ -93,7 +113,7 @@ const SAMPLE_MENUS = {
 function sampleMatches(rv, f){
   for (const [d, vals] of Object.entries(f)){
     if (!vals.length) continue;
-    if (d === "school"){ if (!vals.some(v => norm(v) === norm(rv.school))) return false; }
+    if (d === "school"){ if (!vals.some(v => norm(v) === norm(rv.school) || norm(v) === norm(rv.grad_school))) return false; }
     else if (!vals.includes(rv[d])) return false;
   }
   return true;
@@ -138,6 +158,10 @@ const api = {
       for (const [v, c] of Object.entries(counts)){ const l = v === "Not shared" ? v : c < K ? "Smaller groups" : v; merged[l] = (merged[l] || 0) + c; }
       dims[d] = Object.entries(merged).map(([label, c]) => ({ label, share: r5(c / n) }));
     }
+    // colleges: one full vote per distinct school a rater lists (undergrad and grad both count)
+    const cc = {};
+    for (const r of rs) for (const s of new Set([r.school, r.grad_school].filter(Boolean))) cc[s] = (cc[s] || 0) + 1;
+    dims.college = Object.entries(cc).filter(([, c]) => c >= K).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([label, c]) => ({ label, share: r5(c / n) }));
     return { ratings: n, hidden: false, dims };
   },
   async posts(placeId){
@@ -186,7 +210,7 @@ async function liveCities(){
 const S = {
   tab: "explore", source: "sample", sourceChosen: false,
   cities: [], city: null, cat: "All", sel: Object.fromEntries(DK.map(d => [d, new Set()])), school: false,
-  college: "", // profile form: picked college name
+  college: "", grad: "", // profile form: picked college and grad school names
   authMode: "signin", afterAuth: null, // sign-in page: "signin" | "signup" | "reset"
   focus: "age_band", sort: "match", open: new Set(), query: "",
   rows: [], crowd: {}, posts: {}, dishes: {}, loading: false, error: "", note: "",
@@ -199,7 +223,7 @@ let searchSeq = 0;
 function currentFilters(){
   const f = {};
   for (const d of DK) if (S.sel[d].size) f[d] = [...S.sel[d]];
-  if (S.school && S.profile?.school) f.school = [S.profile.school];
+  if (S.school && mySchools().length) f.school = mySchools();   // matches either of your schools
   return f;
 }
 const filterCount = () => Object.keys(currentFilters()).length;
@@ -249,16 +273,27 @@ function compBar(placeId, dim, ratings){
     <ul class="legend">${segs.map(s => `<li class="${s.on ? "on" : ""}"><i style="background:${s.col}"></i>${esc(s.label)} <span class="pct">~${pct(s.share)}</span></li>`).join("")}</ul></div>`;
 }
 
+// "Colleges here": share of raters who went to each school (5+ people each); grad degrees count fully for both schools
+function collegesHtml(placeId){
+  const cols = S.crowd[placeId]?.dims?.college || [];
+  if (!cols.length) return "";
+  return `<div class="notes"><span class="strip-label">Colleges here</span><ol class="college-list">${cols.map(c => {
+    const pct = Math.round(c.share * 100), info = collegeByName(c.label) || { name: c.label };
+    return `<li>${logoHtml(info, 22)}<span class="cl-name" title="${esc(c.label)}">${esc(shortCollege(c.label))}</span><span class="cl-bar"><i style="width:${Math.min(100, pct)}%"></i></span><span class="pct">~${pct}%</span></li>`;
+  }).join("")}</ol><p class="hint">Share of raters who went there. Grad degrees count fully for both schools, so this can add up to more than 100%.</p></div>`;
+}
 function renderFilters(){
   $("city").innerHTML = S.cities.length ? S.cities.map(c => `<option${c === S.city ? " selected" : ""}>${esc(c)}</option>`).join("") : `<option>No places yet</option>`;
   $("city").disabled = !S.cities.length;
   $("cats").innerHTML = ["All", ...CATS].map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c === S.cat}">${esc(c === "All" ? "Everything" : c)}</button>`).join("");
   $("dimFilters").innerHTML = DK.map(d => `<fieldset class="fgroup"><legend>${DIMS[d].label}</legend><div class="chips">${
     DIMS[d].opts.map(o => `<button type="button" class="chip" data-dim="${d}" data-val="${esc(o)}" aria-pressed="${S.sel[d].has(o)}">${esc(o)}</button>`).join("")}</div></fieldset>`).join("");
-  const sch = S.profile?.school;
-  $("school").disabled = !sch; $("school").checked = S.school && !!sch;
-  if (sch && !collegeData) loadColleges().then(renderFilters).catch(() => {});
-  $("schoolLabel").innerHTML = sch ? `Went to my college ${logoHtml(collegeByName(sch) || { name: sch }, 20)}${esc(shortCollege(sch))}` : "Went to my college (add it in your profile)";
+  const schools = mySchools();
+  $("school").disabled = !schools.length; $("school").checked = S.school && schools.length > 0;
+  if (schools.length && !collegeData) loadColleges().then(renderFilters).catch(() => {});
+  $("schoolLabel").innerHTML = schools.length
+    ? `Went to my school ` + schools.map(s => `${logoHtml(collegeByName(s) || { name: s }, 20)}${esc(shortCollege(s))}`).join(" or ")
+    : "Went to my school (add your college in your profile)";
   $("focus").innerHTML = DK.map(d => `<option value="${d}"${d === S.focus ? " selected" : ""}>${DIMS[d].label}</option>`).join("");
   $("sort").value = S.sort;
 }
@@ -274,7 +309,7 @@ function renderList(){
     : S.query.trim() ? `${rows.length}${rows.length === 60 ? "+" : ""} ${rows.length === 1 ? "match" : "matches"} in ${S.city}`
     : S.source === "live" ? `${rows.length} rated ${word} in ${S.city}` : `${rows.length} ${word} in ${S.city}`;
   const f = currentFilters();
-  const active = Object.entries(f).flatMap(([d, v]) => d === "school" ? [shortCollege(v[0]) + " alumni"] : v);
+  const active = Object.entries(f).flatMap(([d, v]) => d === "school" ? [v.map(shortCollege).join(" or ") + " alumni"] : v);
   $("summary").textContent = S.note || (active.length ? `Crowd: ${active.join(" · ")}` : `No crowd filter. Pick up to ${MAX_FILTERS} traits, or tap “Like me”.`);
 
   if (S.error){ $("list").innerHTML = `<div class="empty"><h3>Something went wrong</h3><p>${esc(S.error)}</p></div>`; return; }
@@ -308,6 +343,7 @@ function renderList(){
       </div>
       <div class="strip"><span class="strip-label">${DIMS[S.focus].label}</span>${compBar(r.place_id, S.focus, r.ratings)}</div>
       ${open ? `<div class="detail">${DK.filter(d => d !== S.focus).map(d => `<div class="strip"><span class="strip-label">${DIMS[d].label}</span>${compBar(r.place_id, d, r.ratings)}</div>`).join("")}
+        ${collegesHtml(r.place_id)}
         ${dishes.length ? `<div class="notes"><span class="strip-label">Top dishes</span><ol class="top-dishes">${dishes.map((d, i) => `<li><span class="rk">${i + 1}</span><span><b>${esc(d.dish)}</b> <span class="st">★ ${(+d.avg_stars).toFixed(1)}</span></span><small>${d.orders} order${d.orders === 1 ? "" : "s"}</small></li>`).join("")}</ol></div>` : ""}
         ${posts.length ? `<div class="notes"><span class="strip-label">Recent posts</span>${posts.map(x => `<div class="post">
             <div><span class="nst">★ ${x.stars}</span><small class="meta">${esc(FREQ[x.freq] || "")}${x.posted_on ? " · " + esc(x.posted_on) : ""}</small></div>
@@ -425,10 +461,10 @@ function fillProfileForm(){
   const cities = liveCityCache || [];
   const opts = !p.home_city || cities.includes(p.home_city) ? cities : [...cities, p.home_city];
   $("pCity").innerHTML = `<option value="">Somewhere else / prefer not to say</option>` + opts.map(c => `<option${c === p.home_city ? " selected" : ""}>${esc(c)}</option>`).join("");
-  S.college = p.school || ""; $("pCollegeSearch").value = "";
+  S.college = p.school || ""; S.grad = p.grad_school || ""; $("pCollegeSearch").value = ""; $("pGradSearch").value = "";
   $("pConsent").checked = !!p.sensitive_consent_at;
   renderCollege();
-  if (S.college && !collegeData) loadColleges().then(renderCollege).catch(() => {});
+  if ((S.college || S.grad) && !collegeData) loadColleges().then(renderCollege).catch(() => {});
 }
 
 /* ---------------- Colleges (U.S. Dept. of Education list, loaded on demand) ---------------- */
@@ -482,21 +518,32 @@ function searchColleges(q){
   if (!out.length) for (const c of collegeData) if (c.key.includes(n)) score(c, 0);   // fall back to "contains"
   return out.sort((a, b) => b[0] - a[0]).slice(0, 12).map(x => x[1]);
 }
-function renderCollege(){
-  const c = S.college ? (collegeByName(S.college) || { name: S.college }) : null;
-  $("pCollegePicked").hidden = !c;
-  if (c) $("pCollegePicked").innerHTML = `<div class="college-row">${logoHtml(c, 36)}<div><b>${esc(c.name)}</b><small>${c.city ? esc(c.city + ", " + c.st) : "Typed in"}</small></div></div><button type="button" class="btn ghost" id="pCollegeClear">Change</button>`;
-  $("pCollegeSearch").hidden = !!c;
-  const q = $("pCollegeSearch").value, show = !c && norm(q).length >= 2;
-  $("pCollegeResults").hidden = !show;
-  $("pCollegeSearch").setAttribute("aria-expanded", String(show));
-  if (!show) return;
-  if (!collegeData){ $("pCollegeResults").innerHTML = `<p>Loading colleges…</p>`; return; }
-  const res = searchColleges(q);
-  $("pCollegeResults").innerHTML = res.map(c => `<button type="button" role="option" data-college="${esc(c.name)}"><span class="college-row">${logoHtml(c)}<span><b>${esc(c.name)}</b><small>${esc(c.city)}, ${esc(c.st)}${nickname(c) ? " · " + esc(nickname(c)) : ""}</small></span></span></button>`).join("")
-    + (res.length ? "" : `<p>No U.S. college matches “${esc(q.trim())}”.</p>`)
-    + `<button type="button" class="add" data-college="__typed">Use “${esc(q.trim())}” as typed</button>`;
+// two school pickers: College (Bachelor's or Graduate) and Grad school (Graduate only)
+const PICKERS = { college: { pre: "pCollege", key: "college" }, grad: { pre: "pGrad", key: "grad" } };
+const eduValue = () => $("p_education")?.value || "";
+function renderSchoolsVisibility(){
+  const e = eduValue();
+  $("schoolsWrap").hidden = !(e === "Bachelor's" || e === "Graduate");
+  $("gradWrap").hidden = e !== "Graduate";
 }
+function renderPicker(which){
+  const { pre, key } = PICKERS[which], val = S[key];
+  const c = val ? (collegeByName(val) || { name: val }) : null;
+  $(pre + "Picked").hidden = !c;
+  if (c) $(pre + "Picked").innerHTML = `<div class="college-row">${logoHtml(c, 36)}<div><b>${esc(c.name)}</b><small>${c.city ? esc(c.city + ", " + c.st) : "Typed in"}</small></div></div><button type="button" class="btn ghost" data-clear="${which}">Change</button>`;
+  $(pre + "Search").hidden = !!c;
+  const q = $(pre + "Search").value, show = !c && norm(q).length >= 2;
+  $(pre + "Results").hidden = !show;
+  $(pre + "Search").setAttribute("aria-expanded", String(show));
+  if (!show) return;
+  if (!collegeData){ $(pre + "Results").innerHTML = `<p>Loading colleges…</p>`; return; }
+  const res = searchColleges(q);
+  $(pre + "Results").innerHTML = res.map(c => `<button type="button" role="option" data-picker="${which}" data-college="${esc(c.name)}"><span class="college-row">${logoHtml(c)}<span><b>${esc(c.name)}</b><small>${esc(c.city)}, ${esc(c.st)}${nickname(c) ? " · " + esc(nickname(c)) : ""}</small></span></span></button>`).join("")
+    + (res.length ? "" : `<p>No U.S. school matches “${esc(q.trim())}”.</p>`)
+    + `<button type="button" class="add" data-picker="${which}" data-college="__typed">Use “${esc(q.trim())}” as typed</button>`;
+}
+function renderCollege(){ renderPicker("college"); renderPicker("grad"); renderSchoolsVisibility(); }
+const mySchools = () => [S.profile?.school, S.profile?.grad_school].filter(Boolean);
 function renderProfile(){
   $("pSave").disabled = !S.user;
   if (!S.user){ $("pMsg").className = "msg"; $("pMsg").innerHTML = `Sign in to save your profile. <button type="button" class="btn ghost" data-go="signin" style="padding:0">Sign in →</button>`; }
@@ -567,6 +614,7 @@ document.addEventListener("click", async e => {
       S.open.add(id);
       const row = S.rows.find(x => x.place_id === id);
       if (!S.posts[id]) api.posts(id).then(n => { S.posts[id] = n; renderList(); }).catch(() => {});
+      if (!collegeData) loadColleges().then(renderList).catch(() => {});   // for college logos
       if (!S.dishes[id] && ORDER_CATS.includes(row?.category)) api.dishes(id).then(d => { S.dishes[id] = d; renderList(); }).catch(() => {});
     }
     renderList(); return;
@@ -592,22 +640,26 @@ document.addEventListener("click", async e => {
   }
   if (t.id === "clear"){ DK.forEach(d => S.sel[d].clear()); S.school = false; S.note = ""; renderFilters(); runSearch(); return; }
   if (t.dataset.college){
-    S.college = t.dataset.college === "__typed" ? $("pCollegeSearch").value.trim().slice(0, 160) : t.dataset.college;
-    $("pCollegeSearch").value = ""; renderCollege(); return;
+    const which = t.dataset.picker || "college", { pre, key } = PICKERS[which];
+    S[key] = t.dataset.college === "__typed" ? $(pre + "Search").value.trim().slice(0, 160) : t.dataset.college;
+    $(pre + "Search").value = ""; renderPicker(which); return;
   }
-  if (t.id === "pCollegeClear"){ S.college = ""; renderCollege(); $("pCollegeSearch").focus(); return; }
+  if (t.dataset.clear){ const which = t.dataset.clear, { pre, key } = PICKERS[which]; S[key] = ""; renderPicker(which); $(pre + "Search").focus(); return; }
 });
-$("pCollegeSearch").addEventListener("input", () => { renderCollege(); if (!collegeData) loadColleges().then(renderCollege).catch(() => { $("pCollegeResults").innerHTML = `<p>Couldn't load the college list. Check your connection.</p>`; }); });
-$("pCollegeSearch").addEventListener("focus", () => { loadColleges().catch(() => {}); });
-$("pCollegeSearch").addEventListener("keydown", e => {
-  if (e.key === "Enter"){ e.preventDefault(); $("pCollegeResults").querySelector("button")?.click(); }
-  if (e.key === "ArrowDown"){ e.preventDefault(); $("pCollegeResults").querySelector("button")?.focus(); }
-});
-$("pCollegeResults").addEventListener("keydown", e => {
-  const b = e.target.closest("button"); if (!b) return;
-  if (e.key === "ArrowDown"){ e.preventDefault(); b.nextElementSibling?.focus?.(); }
-  if (e.key === "ArrowUp"){ e.preventDefault(); (b.previousElementSibling?.tagName === "BUTTON" ? b.previousElementSibling : $("pCollegeSearch")).focus(); }
-});
+$("pFields").addEventListener("change", e => { if (e.target.id === "p_education") renderSchoolsVisibility(); });
+for (const [which, { pre }] of Object.entries(PICKERS)){
+  $(pre + "Search").addEventListener("input", () => { renderPicker(which); if (!collegeData) loadColleges().then(() => renderPicker(which)).catch(() => { $(pre + "Results").innerHTML = `<p>Couldn't load the college list. Check your connection.</p>`; }); });
+  $(pre + "Search").addEventListener("focus", () => { loadColleges().catch(() => {}); });
+  $(pre + "Search").addEventListener("keydown", e => {
+    if (e.key === "Enter"){ e.preventDefault(); $(pre + "Results").querySelector("button")?.click(); }
+    if (e.key === "ArrowDown"){ e.preventDefault(); $(pre + "Results").querySelector("button")?.focus(); }
+  });
+  $(pre + "Results").addEventListener("keydown", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (e.key === "ArrowDown"){ e.preventDefault(); b.nextElementSibling?.focus?.(); }
+    if (e.key === "ArrowUp"){ e.preventDefault(); (b.previousElementSibling?.tagName === "BUTTON" ? b.previousElementSibling : $(pre + "Search")).focus(); }
+  });
+}
 $("city").addEventListener("change", e => { S.city = e.target.value; S.open.clear(); runSearch(); });
 $("focus").addEventListener("change", e => { S.focus = e.target.value; renderList(); });
 $("sort").addEventListener("change", e => { S.sort = e.target.value; renderList(); });
@@ -729,7 +781,9 @@ $("profileForm").addEventListener("submit", async e => {
   const next = { user_id: S.user.id };
   DK.forEach(d => next[d] = $("p_" + d).value || null);
   next.home_city = $("pCity").value.trim().slice(0, 60) || null;
-  next.school = S.college.trim().slice(0, 160) || null;
+  // college only applies to Bachelor's or Graduate; grad school only to Graduate
+  next.school = (next.education === "Bachelor's" || next.education === "Graduate") ? (S.college.trim().slice(0, 160) || null) : null;
+  next.grad_school = next.education === "Graduate" ? (S.grad.trim().slice(0, 160) || null) : null;
   const sensitive = SENSITIVE.some(d => next[d]);
   if (sensitive && !$("pConsent").checked){ msg.className = "msg err"; msg.textContent = "Tick the consent box to share politics or religion, or set them to “Prefer not to say”."; return; }
   next.sensitive_consent_at = sensitive ? (S.profile?.sensitive_consent_at || new Date().toISOString()) : null;

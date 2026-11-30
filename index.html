@@ -214,6 +214,13 @@ img{max-width:100%}
 .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .auth-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;border-top:1px solid var(--border);padding-top:12px}
 .who{font-size:13px;color:var(--muted);margin:0}
+.schools{display:flex;flex-direction:column;gap:16px}
+.college-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.college-list li{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(60px,30%) 44px;gap:10px;align-items:center;font-size:14px}
+.college-list .cl-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.college-list .cl-bar{height:10px;background:var(--secondary);border:1.5px solid var(--navy);display:block}
+.college-list .cl-bar i{display:block;height:100%;background:var(--blue)}
+.college-list .pct{font-family:var(--f-mono);font-size:11px;text-align:right;color:var(--muted)}
 .danger{border-color:var(--red);border-style:dashed}
 .danger h2{font-size:20px}
 .del-list{margin:0;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:2px}
@@ -350,11 +357,20 @@ img{max-width:100%}
       <p class="who" id="pWho" hidden></p>
       <p class="hint">Every question is optional. Skipped answers show up as “Not shared” in crowd charts.</p>
       <div class="grid2" id="pFields"></div>
-      <div class="field">
-        <span id="pCollegeLabel">College</span>
-        <div class="picked" id="pCollegePicked" hidden></div>
-        <input type="text" id="pCollegeSearch" autocomplete="off" placeholder="Search U.S. colleges, e.g. LSU or Tulane" role="combobox" aria-labelledby="pCollegeLabel" aria-expanded="false" aria-controls="pCollegeResults">
-        <div class="results" id="pCollegeResults" role="listbox" hidden></div>
+      <div id="schoolsWrap" class="schools" hidden>
+        <div class="field">
+          <span id="pCollegeLabel">College</span>
+          <div class="picked" id="pCollegePicked" hidden></div>
+          <input type="text" id="pCollegeSearch" autocomplete="off" placeholder="Search U.S. colleges, e.g. LSU or Tulane" role="combobox" aria-labelledby="pCollegeLabel" aria-expanded="false" aria-controls="pCollegeResults">
+          <div class="results" id="pCollegeResults" role="listbox" hidden></div>
+        </div>
+        <div class="field" id="gradWrap" hidden>
+          <span id="pGradLabel">Grad school</span>
+          <div class="picked" id="pGradPicked" hidden></div>
+          <input type="text" id="pGradSearch" autocomplete="off" placeholder="Search U.S. schools, e.g. Tulane or LSU Law" role="combobox" aria-labelledby="pGradLabel" aria-expanded="false" aria-controls="pGradResults">
+          <div class="results" id="pGradResults" role="listbox" hidden></div>
+        </div>
+        <p class="hint">Each school counts toward its own alumni crowd, so a grad degree counts fully for both.</p>
       </div>
       <div class="grid2">
         <label class="field"><span>Home city</span><select id="pCity"></select></label>
@@ -443,6 +459,6 @@ img{max-width:100%}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-11-30.4"></script>
+<script src="app.js?v=2026-11-30.5"></script>
 </body>
 </html>
