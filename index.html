@@ -214,6 +214,12 @@ img{max-width:100%}
 .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .auth-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;border-top:1px solid var(--border);padding-top:12px}
 .who{font-size:13px;color:var(--muted);margin:0}
+.danger{border-color:var(--red);border-style:dashed}
+.danger h2{font-size:20px}
+.del-list{margin:0;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:2px}
+.btn.danger-btn{background:var(--red);border-color:var(--red);color:#fff}
+.btn.danger-btn:hover{background:oklch(58% .2119 22.4)}
+.btn.danger-btn:disabled{opacity:.4}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;padding-block:20px 32px;border-top:1px solid var(--border);color:var(--muted);font-size:12.5px}
 .foot a{color:inherit}
 .kbadge{display:inline-block;font-family:var(--f-mono);font-size:11px;background:var(--yellow);color:var(--navy);padding:1px 6px}
@@ -365,6 +371,27 @@ img{max-width:100%}
         <li><b>Changing your profile</b> applies to ratings you post from now on.</li>
       </ul>
     </div>
+    <section class="form danger" id="deleteBox" aria-labelledby="delTitle" hidden>
+      <h2 id="delTitle">Delete my account</h2>
+      <p class="hint">This permanently erases, right away:</p>
+      <ul class="del-list">
+        <li>Your sign-in (email, password and Google link)</li>
+        <li>Your profile answers</li>
+        <li>Every rating, note and dish you posted</li>
+        <li>Every photo you uploaded</li>
+      </ul>
+      <p class="hint">Places you added to the business list stay as listings, with no link to you. This can't be undone.</p>
+      <button type="button" class="btn" id="delOpen" style="align-self:flex-start">Delete my account…</button>
+      <div id="delConfirmBox" class="field" hidden>
+        <label for="delConfirm">Type DELETE to confirm</label>
+        <input type="text" id="delConfirm" autocomplete="off" spellcheck="false" autocapitalize="characters">
+        <div class="row">
+          <button type="button" class="btn danger-btn" id="delGo" disabled>Permanently delete my account</button>
+          <button type="button" class="btn ghost" id="delCancel">Cancel</button>
+        </div>
+        <p class="msg" id="delMsg" role="status"></p>
+      </div>
+    </section>
   </section>
   <section id="view-signin" class="panel" hidden>
     <form class="form" id="signinForm" novalidate>
@@ -416,6 +443,6 @@ img{max-width:100%}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-11-30.3"></script>
+<script src="app.js?v=2026-11-30.4"></script>
 </body>
 </html>

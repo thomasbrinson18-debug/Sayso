@@ -500,6 +500,7 @@ function renderCollege(){
 function renderProfile(){
   $("pSave").disabled = !S.user;
   if (!S.user){ $("pMsg").className = "msg"; $("pMsg").innerHTML = `Sign in to save your profile. <button type="button" class="btn ghost" data-go="signin" style="padding:0">Sign in →</button>`; }
+  $("deleteBox").hidden = !S.user;
   $("pWho").hidden = !S.user;
   if (S.user) $("pWho").textContent = `Signed in as ${S.user.email || "you"}${S.user.app_metadata?.provider === "google" ? " with Google" : ""}`;
 }
@@ -742,6 +743,50 @@ $("profileForm").addEventListener("submit", async e => {
   }
   S.profile = data; msg.className = "msg ok"; msg.textContent = "Saved. Only you can see this.";
   renderChrome();
+});
+
+/* ---------------- Delete my account ---------------- */
+function resetDeleteBox(){
+  $("delConfirmBox").hidden = true; $("delOpen").hidden = false;
+  $("delConfirm").value = ""; $("delGo").disabled = true; $("delMsg").textContent = "";
+}
+$("delOpen").addEventListener("click", () => { $("delConfirmBox").hidden = false; $("delOpen").hidden = true; $("delConfirm").value = ""; $("delGo").disabled = true; $("delConfirm").focus(); });
+$("delCancel").addEventListener("click", resetDeleteBox);
+$("delConfirm").addEventListener("input", () => { $("delGo").disabled = $("delConfirm").value.trim() !== "DELETE"; });
+$("delGo").addEventListener("click", async () => {
+  if (!S.user || $("delConfirm").value.trim() !== "DELETE") return;
+  const msg = $("delMsg"); msg.className = "msg"; $("delGo").disabled = true; $("delCancel").disabled = true;
+  try {
+    // 1. photos: everything this account uploaded, attached to a rating or not.
+    //    Storage only lets you see and delete your own files.
+    msg.textContent = "Deleting your photos…";
+    const paths = new Set();
+    const { data: mine } = await sb.from("reviews").select("photos").eq("user_id", S.user.id);
+    (mine || []).forEach(r => (r.photos || []).forEach(p => paths.add(p)));
+    for (let offset = 0; ; offset += 1000){
+      const { data: objs, error } = await sb.storage.from("review-photos").list("", { limit: 1000, offset });
+      if (error) throw error;
+      (objs || []).forEach(o => o.name && paths.add(o.name));
+      if (!objs || objs.length < 1000) break;
+    }
+    const all = [...paths];
+    for (let i = 0; i < all.length; i += 100){
+      const { error } = await sb.storage.from("review-photos").remove(all.slice(i, i + 100));
+      if (error) throw error;
+    }
+    // 2. ratings, profile and sign-in
+    msg.textContent = "Deleting your account…";
+    const { error } = await sb.rpc("delete_my_account");
+    if (error) throw error;
+    await sb.auth.signOut({ scope: "local" }).catch(() => {});
+    S.user = null; S.profile = null; S.tab = "explore";
+    S.note = "Your account has been deleted, along with your profile, ratings and photos.";
+    resetDeleteBox(); fillProfileForm(); render(); refreshExplore();
+  } catch (err){
+    msg.className = "msg err";
+    msg.textContent = "Your account wasn't fully deleted (" + (err?.message || "connection problem") + "). Try again, or email privacy@saysoplaces.com and we'll finish it.";
+    $("delGo").disabled = false; $("delCancel").disabled = false;
+  }
 });
 
 $("rateForm").addEventListener("submit", async e => {
