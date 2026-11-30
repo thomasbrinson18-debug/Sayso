@@ -185,7 +185,7 @@ async function liveCities(){
 /* ---------------- State ---------------- */
 const S = {
   tab: "explore", source: "sample", sourceChosen: false,
-  cities: [], city: null, cat: "All", sel: Object.fromEntries(DK.map(d => [d, new Set()])), school: false, highSchool: false,
+  cities: [], city: null, cat: "All", sel: Object.fromEntries(DK.map(d => [d, new Set()])), school: false,
   college: "", // profile form: picked college name
   authMode: "signin", afterAuth: null, // sign-in page: "signin" | "signup" | "reset"
   focus: "age_band", sort: "match", open: new Set(), query: "",
@@ -200,7 +200,6 @@ function currentFilters(){
   const f = {};
   for (const d of DK) if (S.sel[d].size) f[d] = [...S.sel[d]];
   if (S.school && S.profile?.school) f.school = [S.profile.school];
-  if (S.highSchool && S.profile?.high_school) f.high_school = [S.profile.high_school];
   return f;
 }
 const filterCount = () => Object.keys(currentFilters()).length;
@@ -256,12 +255,10 @@ function renderFilters(){
   $("cats").innerHTML = ["All", ...CATS].map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c === S.cat}">${esc(c === "All" ? "Everything" : c)}</button>`).join("");
   $("dimFilters").innerHTML = DK.map(d => `<fieldset class="fgroup"><legend>${DIMS[d].label}</legend><div class="chips">${
     DIMS[d].opts.map(o => `<button type="button" class="chip" data-dim="${d}" data-val="${esc(o)}" aria-pressed="${S.sel[d].has(o)}">${esc(o)}</button>`).join("")}</div></fieldset>`).join("");
-  const sch = S.profile?.school, hs = S.profile?.high_school;
+  const sch = S.profile?.school;
   $("school").disabled = !sch; $("school").checked = S.school && !!sch;
   if (sch && !collegeData) loadColleges().then(renderFilters).catch(() => {});
   $("schoolLabel").innerHTML = sch ? `Went to my college ${logoHtml(collegeByName(sch) || { name: sch }, 20)}${esc(shortCollege(sch))}` : "Went to my college (add it in your profile)";
-  $("highSchool").disabled = !hs; $("highSchool").checked = S.highSchool && !!hs;
-  $("highSchoolLabel").textContent = hs ? `Went to my high school (${hs})` : "Went to my high school (add it in your profile)";
   $("focus").innerHTML = DK.map(d => `<option value="${d}"${d === S.focus ? " selected" : ""}>${DIMS[d].label}</option>`).join("");
   $("sort").value = S.sort;
 }
@@ -277,7 +274,7 @@ function renderList(){
     : S.query.trim() ? `${rows.length}${rows.length === 60 ? "+" : ""} ${rows.length === 1 ? "match" : "matches"} in ${S.city}`
     : S.source === "live" ? `${rows.length} rated ${word} in ${S.city}` : `${rows.length} ${word} in ${S.city}`;
   const f = currentFilters();
-  const active = Object.entries(f).flatMap(([d, v]) => d === "school" ? [shortCollege(v[0]) + " alumni"] : d === "high_school" ? [v[0] + " alumni"] : v);
+  const active = Object.entries(f).flatMap(([d, v]) => d === "school" ? [shortCollege(v[0]) + " alumni"] : v);
   $("summary").textContent = S.note || (active.length ? `Crowd: ${active.join(" · ")}` : `No crowd filter. Pick up to ${MAX_FILTERS} traits, or tap “Like me”.`);
 
   if (S.error){ $("list").innerHTML = `<div class="empty"><h3>Something went wrong</h3><p>${esc(S.error)}</p></div>`; return; }
@@ -335,6 +332,9 @@ function renderChrome(){
   b.hidden = S.source !== "sample";
   b.innerHTML = `<span class="tag mono">Sample data</span><span>Invented places and reviewers so you can try the filters.</span> <button type="button" data-src="live">Switch to live ratings</button>`;
   $("authBtn").textContent = S.user ? "Sign out" : "Sign in";
+  const uname = S.user && S.profile?.username;
+  $("me").hidden = !uname;
+  if (uname){ $("me").textContent = "@" + uname; $("me").title = "Your profile"; }
   if (S.tab === "signin") renderAuth();
 }
 
@@ -429,7 +429,7 @@ function fillProfileForm(){
   const opts = !p.home_city || cities.includes(p.home_city) ? cities : [...cities, p.home_city];
   $("pCity").innerHTML = `<option value="">Somewhere else / prefer not to say</option>` + opts.map(c => `<option${c === p.home_city ? " selected" : ""}>${esc(c)}</option>`).join("");
   S.college = p.school || ""; $("pCollegeSearch").value = "";
-  $("pHigh").value = p.high_school || "";
+  $("pUser").value = p.username || ""; setUserHint();
   $("pConsent").checked = !!p.sensitive_consent_at;
   renderCollege();
   if (S.college && !collegeData) loadColleges().then(renderCollege).catch(() => {});
@@ -588,12 +588,12 @@ document.addEventListener("click", async e => {
       return;
     }
     for (const d of DK) S.sel[d].clear();
-    S.school = false; S.highSchool = false;
+    S.school = false;
     for (const d of ["age_band","gender"]) if (S.profile[d]) S.sel[d].add(S.profile[d]);
     S.focus = S.profile.age_band ? "age_band" : "gender"; S.note = "";
     renderFilters(); runSearch(); return;
   }
-  if (t.id === "clear"){ DK.forEach(d => S.sel[d].clear()); S.school = false; S.highSchool = false; S.note = ""; renderFilters(); runSearch(); return; }
+  if (t.id === "clear"){ DK.forEach(d => S.sel[d].clear()); S.school = false; S.note = ""; renderFilters(); runSearch(); return; }
   if (t.dataset.college){
     S.college = t.dataset.college === "__typed" ? $("pCollegeSearch").value.trim().slice(0, 160) : t.dataset.college;
     $("pCollegeSearch").value = ""; renderCollege(); return;
@@ -611,9 +611,31 @@ $("pCollegeResults").addEventListener("keydown", e => {
   if (e.key === "ArrowDown"){ e.preventDefault(); b.nextElementSibling?.focus?.(); }
   if (e.key === "ArrowUp"){ e.preventDefault(); (b.previousElementSibling?.tagName === "BUTTON" ? b.previousElementSibling : $("pCollegeSearch")).focus(); }
 });
-$("highSchool").addEventListener("change", e => {
-  if (e.target.checked && filterCount() >= MAX_FILTERS){ e.target.checked = false; S.note = `You can use up to ${MAX_FILTERS} crowd traits at once.`; renderList(); return; }
-  S.highSchool = e.target.checked; S.note = ""; runSearch();
+/* ---------------- Username (private: only shown to you) ---------------- */
+const USERNAME_RE = /^[A-Za-z0-9_.]{3,20}$/;
+const RESERVED = ["admin","administrator","sayso","support","team","privacy","help","root","moderator","mod","official","staff","security","info"];
+let userTimer, userSeq = 0;
+function setUserHint(text = "Only you see this. 3–20 letters, numbers, _ or .", kind = ""){ const h = $("pUserHint"); h.className = "hint" + (kind ? " " + kind : ""); h.textContent = text; }
+function usernameProblem(u){
+  if (!u) return "";
+  if (u.length < 3) return "At least 3 characters.";
+  if (!USERNAME_RE.test(u)) return "Use only letters, numbers, _ or . (no spaces).";
+  if (RESERVED.includes(u.toLowerCase())) return "That username is reserved. Pick another.";
+  return "";
+}
+$("pUser").addEventListener("input", () => {
+  clearTimeout(userTimer);
+  const u = $("pUser").value.trim(), seq = ++userSeq;
+  if (!u){ setUserHint(); return; }
+  const bad = usernameProblem(u); if (bad){ setUserHint(bad, "err"); return; }
+  if (u.toLowerCase() === (S.profile?.username || "").toLowerCase()){ setUserHint("That's your current username.", "ok"); return; }
+  setUserHint("Checking…");
+  userTimer = setTimeout(async () => {
+    const { data, error } = await sb.rpc("username_available", { p_username: u });
+    if (seq !== userSeq) return;
+    if (error) setUserHint("Couldn't check right now. You can still try saving.");
+    else setUserHint(data ? `@${u} is available.` : `@${u} is taken. Try another.`, data ? "ok" : "err");
+  }, 350);
 });
 $("city").addEventListener("change", e => { S.city = e.target.value; S.open.clear(); runSearch(); });
 $("focus").addEventListener("change", e => { S.focus = e.target.value; renderList(); });
@@ -737,15 +759,25 @@ $("profileForm").addEventListener("submit", async e => {
   DK.forEach(d => next[d] = $("p_" + d).value || null);
   next.home_city = $("pCity").value.trim().slice(0, 60) || null;
   next.school = S.college.trim().slice(0, 160) || null;
-  next.high_school = $("pHigh").value.trim().slice(0, 80) || null;
+  const uname = $("pUser").value.trim();
+  const uBad = usernameProblem(uname);
+  if (uBad){ msg.className = "msg err"; msg.textContent = "Username: " + uBad; $("pUser").focus(); return; }
+  next.username = uname || null;
   const sensitive = SENSITIVE.some(d => next[d]);
   if (sensitive && !$("pConsent").checked){ msg.className = "msg err"; msg.textContent = "Tick the consent box to share politics or religion, or set them to “Prefer not to say”."; return; }
   next.sensitive_consent_at = sensitive ? (S.profile?.sensitive_consent_at || new Date().toISOString()) : null;
   $("pSave").disabled = true; msg.className = "msg"; msg.textContent = "Saving…";
   const { data, error } = await sb.from("profiles").upsert(next).select().single();
   $("pSave").disabled = false;
-  if (error){ msg.className = "msg err"; msg.textContent = "Couldn't save: " + error.message; return; }
+  if (error){
+    msg.className = "msg err";
+    msg.textContent = error.code === "23505" ? `@${uname} is taken. Try another username.`
+      : error.code === "23514" && /username/i.test(error.message) ? "That username isn't allowed. Pick another."
+      : "Couldn't save: " + error.message;
+    return;
+  }
   S.profile = data; msg.className = "msg ok"; msg.textContent = "Saved. Only you can see this.";
+  setUserHint(); renderChrome();
 });
 
 $("rateForm").addEventListener("submit", async e => {
