@@ -379,7 +379,7 @@ function renderList(){
 }
 
 function renderChrome(){
-  for (const t of ["explore","rate","profile","signin"]){
+  for (const t of ["explore","rate","profile","about","signin"]){
     $("view-" + t).hidden = S.tab !== t;
     const tb = document.querySelector(`[data-tab="${t}"]`); if (tb) tb.setAttribute("aria-selected", S.tab === t);
   }

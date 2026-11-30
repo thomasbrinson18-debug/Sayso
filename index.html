@@ -225,6 +225,12 @@ img{max-width:100%}
 .locked-note{display:flex;gap:8px;align-items:flex-start;margin:0;font-size:13px;color:var(--muted);line-height:1.45}
 .locked-note svg{margin-top:2px;color:var(--navy)}
 .linkish{border:0;background:none;padding:0;font:inherit;color:var(--navy);text-decoration:underline;cursor:pointer;font-weight:600}
+.about h2{font-size:clamp(26px,5vw,34px);line-height:1.1}
+.about h3{font-family:var(--f-display);font-weight:700;font-size:18px;margin:6px 0 -6px}
+.about p{margin:0;max-width:62ch}
+.about .lead{font-size:16.5px;line-height:1.6}
+.steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;max-width:62ch}
+.steps li::marker{font-family:var(--f-mono);font-weight:600}
 .danger{border-color:var(--red);border-style:dashed}
 .danger h2{font-size:20px}
 .del-list{margin:0;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:2px}
@@ -263,6 +269,7 @@ img{max-width:100%}
       <button type="button" role="tab" id="tabExplore" data-tab="explore" aria-selected="true">Explore</button>
       <button type="button" role="tab" id="tabRate" data-tab="rate" aria-selected="false">Rate a place</button>
       <button type="button" role="tab" id="tabProfile" data-tab="profile" aria-selected="false">Your profile</button>
+      <button type="button" role="tab" id="tabAbout" data-tab="about" aria-selected="false">About</button>
     </nav>
     <span class="spacer"></span>
     <div class="seg" role="group" aria-label="Data source">
@@ -413,6 +420,38 @@ img{max-width:100%}
       </div>
     </section>
   </section>
+  <section id="view-about" class="panel about" hidden>
+    <div class="form">
+      <span class="tag mono" style="align-self:flex-start">About</span>
+      <h2>See who actually goes there.</h2>
+      <p class="lead">Sayso shows you the crowd at a place before you walk in. Find the bar where people your age hang out in a new city, the yoga studio that's mostly women, or the coffee shop your fellow alumni swear by. It's all built from ratings by real people, grouped into crowds, never shown one person at a time.</p>
+
+      <h3>How it works</h3>
+      <ol class="steps">
+        <li><b>Share what you're comfortable with.</b> Age, gender, politics, religion, education, income, college. Every answer is optional.</li>
+        <li><b>Rate the places you go.</b> Stars, how often you go, what you ordered and a photo if you like.</li>
+        <li><b>See the crowd.</b> Filter any place by who rates it, and see what people like you think of it.</li>
+      </ol>
+
+      <h3>Where</h3>
+      <p>Baton Rouge, New Orleans, St. Petersburg, Tampa and New York, with more cities on the way.</p>
+
+      <h3>Get in touch</h3>
+      <p>Questions, ideas or a place we're missing? Email <a href="mailto:team@saysoplaces.com">team@saysoplaces.com</a>.</p>
+    </div>
+    <div class="aside">
+      <h3>Private by design</h3>
+      <ul>
+        <li><b>Anonymous.</b> No usernames and no public profiles. Notes and photos never show who posted them or how they answered.</li>
+        <li><b>Crowds, not people.</b> Any group smaller than 5 people stays hidden, percentages are rounded, and searches combine at most 3 traits.</li>
+        <li><b>You see what you share.</b> You can only filter by and see the traits you've answered yourself.</li>
+        <li><b>No ads, no selling.</b> Your data isn't for sale and isn't used for advertising.</li>
+        <li><b>Leave anytime.</b> Delete your account from your profile and everything you posted goes with it.</li>
+      </ul>
+      <p class="hint">Read the full <a href="privacy.html">Privacy Policy</a> and <a href="terms.html">Terms</a>. Business listings come from Overture Maps; the college list comes from the U.S. Department of Education.</p>
+    </div>
+  </section>
+
   <section id="view-signin" class="panel" hidden>
     <form class="form" id="signinForm" novalidate>
       <div class="seg auth-seg" role="tablist" aria-label="Account">
@@ -463,6 +502,6 @@ img{max-width:100%}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-11-30.7"></script>
+<script src="app.js?v=2026-11-30.8"></script>
 </body>
 </html>
