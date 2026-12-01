@@ -488,6 +488,25 @@ function lockUntil(field){
   return until > new Date() ? until : null;
 }
 const fmtDate = d => d.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+// pop-up warning before answers lock; "Lock and save" re-submits the profile with the lock confirmed
+function openLockDialog(fields, next){
+  const d = $("lockDialog");
+  $("lockUntilDate").textContent = fmtDate(new Date(Date.now() + LOCK_DAYS * 864e5));
+  $("lockList").innerHTML = fields.map(f => {
+    const v = next[f], shown = (f === "school" || f === "grad_school") ? shortCollege(v) : v;
+    return `<li><b>${esc(shown)}</b><span>${esc(TRAIT_LABEL[f])}</span></li>`;
+  }).join("");
+  if (typeof d.showModal !== "function"){            // very old browsers
+    if (window.confirm(`These answers will lock for ${LOCK_DAYS} days. Save?`)){ S.lockConfirmed = true; $("profileForm").requestSubmit(); }
+    return;
+  }
+  d.returnValue = "";
+  d.showModal();
+  $("lockConfirmBtn").focus();
+}
+$("lockDialog").addEventListener("close", () => {
+  if ($("lockDialog").returnValue === "confirm"){ S.lockConfirmed = true; $("profileForm").requestSubmit(); }
+});
 function fillProfileForm(){
   const p = S.profile || {};
   $("pFields").innerHTML = DK.map(d => {
@@ -705,7 +724,6 @@ document.addEventListener("click", async e => {
   }
   if (t.dataset.clear){ const which = t.dataset.clear, { pre, key } = PICKERS[which]; S[key] = ""; renderPicker(which); $(pre + "Search").focus(); return; }
   if (t.dataset.undo){ const which = t.dataset.undo, { key } = PICKERS[which]; S[key] = S.profile?.[TRAIT_KEY[which]] || ""; renderPicker(which); return; }
-  if (t.id === "pConfirmSave"){ S.lockConfirmed = true; $("profileForm").requestSubmit(); return; }
 });
 $("pFields").addEventListener("change", e => { if (e.target.id === "p_education") renderSchoolsVisibility(); });
 for (const [which, { pre }] of Object.entries(PICKERS)){
@@ -850,11 +868,7 @@ $("profileForm").addEventListener("submit", async e => {
   next.sensitive_consent_at = sensitive ? (S.profile?.sensitive_consent_at || new Date().toISOString()) : null;
   // anything being set or changed locks for 60 days, so ask first
   const locking = [...DK, "school", "grad_school"].filter(f => next[f] && next[f] !== (S.profile?.[f] || null));
-  if (locking.length && !S.lockConfirmed){
-    msg.className = "msg";
-    msg.innerHTML = `These answers will lock for ${LOCK_DAYS} days: <b>${esc(locking.map(f => TRAIT_LABEL[f]).join(", "))}</b>. <button type="button" class="btn ghost" id="pConfirmSave" style="padding:0">Yes, save →</button>`;
-    return;
-  }
+  if (locking.length && !S.lockConfirmed){ msg.textContent = ""; openLockDialog(locking, next); return; }
   S.lockConfirmed = false;
   $("pSave").disabled = true; msg.className = "msg"; msg.textContent = "Saving…";
   const { data, error } = await sb.from("profiles").upsert(next).select().single();
