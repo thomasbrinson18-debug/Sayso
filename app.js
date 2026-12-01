@@ -547,7 +547,16 @@ function loadColleges(){
     })))
     .catch(e => { collegePromise = null; throw e; });
 }
-const collegeByName = name => collegeData?.find(c => c.name === name) || null;
+const exactCollege = name => collegeData?.find(c => c.name === name) || null;
+// "LSU", "ole miss", "unc" -> the real college (biggest school with that nickname or initials)
+function resolveNickname(name){
+  if (!name || !collegeData) return null;
+  const n = norm(name);
+  const hits = collegeData.filter(c => norm(c.name) === n || c.akas.includes(n) || c.acr === n);
+  return hits.length ? hits.sort((a, b) => b.size - a.size)[0] : null;
+}
+function collegeByName(name){ return exactCollege(name) || resolveNickname(name); }
+const officialCollege = name => collegeByName(name)?.name || name;   // what gets saved
 // short nickname to show next to a college, e.g. "LSU" or "Ole Miss"
 function nickname(c){
   const parts = (c?.aka || "").split(" · ").map(a => a.trim()).filter(a => a && a.length <= 14 && a !== c.name);
@@ -596,7 +605,7 @@ function renderPicker(which){
   const c = val ? (collegeByName(val) || { name: val }) : null;
   $(pre + "Picked").hidden = !c;
   const field = TRAIT_KEY[which], until = lockUntil(field), saved = S.profile?.[field] || "";
-  if (c) $(pre + "Picked").innerHTML = `<div class="college-row">${logoHtml(c, 36)}<div><b>${esc(c.name)}</b><small>${c.city ? esc(c.city + ", " + c.st) : "Typed in"}${until ? ` · locked until ${esc(fmtDate(until))}` : ""}</small></div></div><button type="button" class="btn ghost" data-clear="${which}">${until ? "Remove" : "Change"}</button>`;
+  if (c) $(pre + "Picked").innerHTML = `<div class="college-row">${logoHtml(c, 36)}<div><b>${esc(c.name)}</b><small>${c.city ? esc(c.city + ", " + c.st) : "Not on the U.S. college list"}${until ? ` · locked until ${esc(fmtDate(until))}` : ""}</small></div></div><button type="button" class="btn ghost" data-clear="${which}">${until ? "Remove" : "Change"}</button>`;
   $(pre + "Search").hidden = !!c;
   // locked: either it was just removed here (offer Undo) or it was removed earlier (can't add back yet)
   const lockedEmpty = !c && until;
@@ -618,7 +627,7 @@ function renderPicker(which){
   const res = searchColleges(q);
   $(pre + "Results").innerHTML = res.map(c => `<button type="button" role="option" data-picker="${which}" data-college="${esc(c.name)}"><span class="college-row">${logoHtml(c)}<span><b>${esc(c.name)}</b><small>${esc(c.city)}, ${esc(c.st)}${nickname(c) ? " · " + esc(nickname(c)) : ""}</small></span></span></button>`).join("")
     + (res.length ? "" : `<p>No U.S. school matches “${esc(q.trim())}”.</p>`)
-    + `<button type="button" class="add" data-picker="${which}" data-college="__typed">Use “${esc(q.trim())}” as typed</button>`;
+    + `<button type="button" class="add" data-picker="${which}" data-college="__typed">Not listed? Use “${esc(q.trim())}” as typed (no logo)</button>`;
 }
 function renderCollege(){ renderPicker("college"); renderPicker("grad"); renderSchoolsVisibility(); }
 const mySchools = () => [S.profile?.school, S.profile?.grad_school].filter(Boolean);
@@ -719,7 +728,7 @@ document.addEventListener("click", async e => {
   if (t.id === "clear"){ DK.forEach(d => S.sel[d].clear()); S.school = false; S.note = ""; renderFilters(); runSearch(); return; }
   if (t.dataset.college){
     const which = t.dataset.picker || "college", { pre, key } = PICKERS[which];
-    S[key] = t.dataset.college === "__typed" ? $(pre + "Search").value.trim().slice(0, 160) : t.dataset.college;
+    S[key] = t.dataset.college === "__typed" ? officialCollege($(pre + "Search").value.trim().slice(0, 160)) : t.dataset.college;
     $(pre + "Search").value = ""; renderPicker(which); return;
   }
   if (t.dataset.clear){ const which = t.dataset.clear, { pre, key } = PICKERS[which]; S[key] = ""; renderPicker(which); $(pre + "Search").focus(); return; }
@@ -861,8 +870,13 @@ $("profileForm").addEventListener("submit", async e => {
   DK.forEach(d => next[d] = $("p_" + d).value || null);
   next.home_city = $("pCity").value.trim().slice(0, 60) || null;
   // college only applies to Bachelor's or Graduate; grad school only to Graduate
-  next.school = (next.education === "Bachelor's" || next.education === "Graduate") ? (S.college.trim().slice(0, 160) || null) : null;
-  next.grad_school = next.education === "Graduate" ? (S.grad.trim().slice(0, 160) || null) : null;
+  next.school = (next.education === "Bachelor's" || next.education === "Graduate") ? (officialCollege(S.college.trim()).slice(0, 160) || null) : null;
+  next.grad_school = next.education === "Graduate" ? (officialCollege(S.grad.trim()).slice(0, 160) || null) : null;
+  // a locked "LSU" that only differs by spelling from the official name isn't a real change; keep the saved value
+  for (const f of ["school", "grad_school"]){
+    const old = S.profile?.[f];
+    if (old && next[f] && old !== next[f] && lockUntil(f) && officialCollege(old) === next[f]) next[f] = old;
+  }
   const sensitive = SENSITIVE.some(d => next[d]);
   if (sensitive && !$("pConsent").checked){ msg.className = "msg err"; msg.textContent = "Tick the consent box to share politics or religion, or set them to “Prefer not to say”."; return; }
   next.sensitive_consent_at = sensitive ? (S.profile?.sensitive_consent_at || new Date().toISOString()) : null;
