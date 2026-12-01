@@ -535,14 +535,14 @@ function fillProfileForm(){
 /* ---------------- Colleges (U.S. Dept. of Education list, loaded on demand) ---------------- */
 let collegeData = null, collegePromise = null;
 function loadColleges(){
-  return collegePromise ||= fetch("data/colleges.json?v=2024.2").then(r => { if (!r.ok) throw new Error("college list"); return r.json(); })
-    .then(d => (collegeData = d.rows.map(([name, city, st, domain, aka, size]) => {
+  return collegePromise ||= fetch("data/colleges.json?v=2024.4").then(r => { if (!r.ok) throw new Error("college list"); return r.json(); })
+    .then(d => (collegeData = d.rows.map(([name, city, st, domain, aka, size, logo]) => {
       const key = norm(name + " " + aka);
       // initials of the main name, e.g. "University of North Carolina at Chapel Hill" -> "unc"
       const acr = name.split(/ at |-| \(/)[0].split(/\s+/).filter(w => w && !/^(of|and|the|at|in|for|&)$/i.test(w)).map(w => w[0]).join("").toLowerCase();
       const words = key.split(/[\s\-·,()&/.]+/).filter(Boolean);
       if (acr.length >= 2) words.push(acr);
-      return { name, city, st, domain, aka, size: size || 0, key, words, acr,
+      return { name, city, st, domain, aka, size: size || 0, logo: logo || 0, key, words, acr,
                akas: norm(aka).split(" · ").map(a => a.trim()).filter(Boolean) };
     })))
     .catch(e => { collegePromise = null; throw e; });
@@ -565,8 +565,10 @@ function nickname(c){
 function shortCollege(name){ const c = collegeByName(name); return (c && nickname(c)) || name; }
 function logoHtml(c, size = 28){
   const initials = (c?.name || "?").replace(/\(.*\)/, "").split(/[\s-]+/).filter(w => /^[A-Z]/.test(w)).map(w => w[0]).join("").slice(0, 3) || "?";
-  return c?.domain
-    ? `<span class="logo" style="--s:${size}px"><img src="https://icons.duckduckgo.com/ip3/${encodeURIComponent(c.domain)}.ico" alt="" loading="lazy" data-initials="${esc(initials)}"></span>`
+  // sharp logo hosted on saysoplaces.com when we have one; otherwise the school's small icon via DuckDuckGo
+  const src = c?.logo ? `logos/${encodeURIComponent(c.domain)}.png` : c?.domain ? `https://icons.duckduckgo.com/ip3/${encodeURIComponent(c.domain)}.ico` : "";
+  return src
+    ? `<span class="logo${c.logo ? " hosted" : ""}${c.logo === 2 ? " on-dark" : ""}" style="--s:${size}px"><img src="${src}" alt="" loading="lazy" data-initials="${esc(initials)}"></span>`
     : `<span class="logo" style="--s:${size}px"><b>${esc(initials)}</b></span>`;
 }
 // small icons (like LSU's 16x16) would blur if stretched, so show those at their real size
