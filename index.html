@@ -151,6 +151,9 @@ img{max-width:100%}
 /* Rate + profile */
 .panel{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:start}
 @media (max-width:860px){.panel{grid-template-columns:minmax(0,1fr)}}
+/* Your profile: one centered column (card, then how answers are used, then delete) */
+#view-profile{grid-template-columns:minmax(0,760px);justify-content:center;gap:24px}
+#view-profile .aside{padding:4px 24px}
 .form{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:22px;display:flex;flex-direction:column;gap:18px}
 .form h2{font-size:28px}
 .field{display:flex;flex-direction:column;gap:6px;min-width:0}
@@ -533,6 +536,6 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-12-01.4"></script>
+<script src="app.js?v=2026-12-01.5"></script>
 </body>
 </html>
