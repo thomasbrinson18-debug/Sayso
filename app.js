@@ -569,6 +569,13 @@ function logoHtml(c, size = 28){
     ? `<span class="logo" style="--s:${size}px"><img src="https://icons.duckduckgo.com/ip3/${encodeURIComponent(c.domain)}.ico" alt="" loading="lazy" data-initials="${esc(initials)}"></span>`
     : `<span class="logo" style="--s:${size}px"><b>${esc(initials)}</b></span>`;
 }
+// small icons (like LSU's 16x16) would blur if stretched, so show those at their real size
+document.addEventListener("load", e => {
+  const img = e.target;
+  if (img?.tagName !== "IMG" || !img.closest?.(".logo")) return;
+  const box = img.closest(".logo").clientWidth * 0.72 * (window.devicePixelRatio || 1);
+  img.classList.toggle("native", img.naturalWidth > 0 && img.naturalWidth < box);
+}, true);
 // a logo that fails to load turns into the school's initials
 document.addEventListener("error", e => {
   const img = e.target;
