@@ -127,6 +127,11 @@ const api = {
     return liveCities();
   },
   async search(city, category, filters, query){
+    if (S.source === "live" && S.near && !query){
+      const { data, error } = await sb.rpc("nearby_places", { p_lat: S.near.lat, p_lng: S.near.lng, p_category: category, p_filters: filters, p_limit: 60 });
+      if (error) throw error;
+      return data;
+    }
     if (S.source === "live"){
       const { data, error } = await sb.rpc("search_places", { p_city: city, p_category: category, p_filters: filters, p_query: query || null, p_limit: 60 });
       if (error) throw error;
@@ -199,11 +204,49 @@ async function toJpeg(file){
 }
 
 let liveCityCache = null;
+const cityCoords = {};
 async function liveCities(){
   if (liveCityCache) return liveCityCache;
-  const { data, error } = await sb.from("cities").select("name").eq("active", true).order("name");
+  const { data, error } = await sb.from("cities").select("name,lat,lng").eq("active", true).order("name");
   if (error) throw error;
+  data.forEach(c => { cityCoords[c.name] = c; });
   return (liveCityCache = data.map(c => c.name));
+}
+
+/* ---------------- Near me ----------------
+   Uses the browser's location (rounded to about 100 m) only to find the nearest places; nothing is saved. */
+const geoPref = {
+  get(){ try { return localStorage.getItem("sayso.geo"); } catch { return null; } },
+  set(v){ try { localStorage.setItem("sayso.geo", v); } catch {} },
+};
+function kmBetween(a, b){
+  const r = x => x * Math.PI / 180, dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+function nearestCity(pt){
+  let best = null, km = Infinity;
+  for (const [name, c] of Object.entries(cityCoords)){ if (c.lat == null) continue; const d = kmBetween(pt, c); if (d < km){ km = d; best = name; } }
+  return { name: best, km };
+}
+function fmtDist(m){ const mi = m / 1609.34; return mi < 0.1 ? "under 0.1 mi" : mi < 10 ? mi.toFixed(1) + " mi" : Math.round(mi) + " mi"; }
+function useMyLocation(auto){
+  if (!navigator.geolocation){ if (!auto){ S.note = "Your browser can't share its location. Pick a city instead."; renderList(); } return; }
+  if (!auto){ S.note = "Finding places near you…"; renderList(); }
+  navigator.geolocation.getCurrentPosition(async pos => {
+    geoPref.set("on");
+    const pt = { lat: Math.round(pos.coords.latitude * 1000) / 1000, lng: Math.round(pos.coords.longitude * 1000) / 1000 };
+    await liveCities().catch(() => {});
+    const nc = nearestCity(pt);
+    if (!nc.name || nc.km > 60){
+      S.near = null; S.note = "Sayso isn't in your area yet. Pick one of our cities to explore."; renderFilters(); renderList(); return;
+    }
+    S.near = pt; S.source = "live"; S.city = nc.name; S.query = ""; $("q").value = ""; S.sort = "near"; S.note = ""; S.open.clear();
+    render(); runSearch();
+  }, err => {
+    if (err.code === 1) geoPref.set("off");   // they said no: don't ask again on every visit
+    if (!auto){ S.note = err.code === 1 ? "Location is blocked for saysoplaces.com. Allow it in your browser's site settings, or pick a city." : "Couldn't get your location. Pick a city instead."; renderList(); }
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 10 * 60 * 1000 });
 }
 
 /* ---------------- State ---------------- */
@@ -212,7 +255,7 @@ const S = {
   cities: [], city: null, cat: "All", sel: Object.fromEntries(DK.map(d => [d, new Set()])), school: false,
   college: "", grad: "", // profile form: picked college and grad school names
   authMode: "signin", afterAuth: null, // sign-in page: "signin" | "signup" | "reset"
-  focus: "age_band", sort: "match", open: new Set(), query: "",
+  focus: "age_band", sort: "match", open: new Set(), query: "", near: null, // near = {lat,lng} when Near me is on
   rows: [], crowd: {}, posts: {}, dishes: {}, loading: false, error: "", note: "",
   items: [], photos: [], removedPhotos: [], // rating form: dishes [{name,stars}], photos [{path}|{file,url}]
   user: null, profile: null, stars: 0,
@@ -313,18 +356,24 @@ function renderFilters(){
   if (!vis.includes(S.focus)) S.focus = vis[0] || "age_band";
   $("focus").innerHTML = vis.length ? vis.map(d => `<option value="${d}"${d === S.focus ? " selected" : ""}>${DIMS[d].label}</option>`).join("") : `<option>Nothing shared yet</option>`;
   $("focus").disabled = !vis.length;
-  $("sort").value = S.sort;
+  if (!S.near && S.sort === "near") S.sort = "match";
+  const sorts = [...(S.near && S.source === "live" ? [["near", "Nearest"]] : []), ["match", "Most like my filter"], ["crowd", "Top rated by this crowd"], ["rating", "Top rated overall"], ["count", "Most reviewed"]];
+  $("sort").innerHTML = sorts.map(([v, l]) => `<option value="${v}"${v === S.sort ? " selected" : ""}>${l}</option>`).join("");
+  $("nearBtn").hidden = S.source !== "live";
+  $("nearBtn").setAttribute("aria-pressed", String(!!S.near));
+  const nearLabel = $("nearBtn").querySelector("span"); if (nearLabel) nearLabel.textContent = S.near ? " Near me: on" : " Near me";
 }
 
 function renderList(){
   const filt = filterCount() > 0;
   const catWord = S.cat === "All" ? "places" : (S.cat === "Coffee shop" ? "coffee shops" : S.cat.toLowerCase() + "s");
   const rows = [...S.rows];
-  const key = { match: r => filt ? (r.match_share ?? -1) : r.ratings, crowd: r => r.crowd_avg_stars ?? (filt ? -1 : r.avg_stars ?? -1), rating: r => r.avg_stars ?? -1, count: r => r.ratings }[S.sort];
+  const key = { near: r => -(r.distance_m ?? 1e12), match: r => filt ? (r.match_share ?? -1) : r.ratings, crowd: r => r.crowd_avg_stars ?? (filt ? -1 : r.avg_stars ?? -1), rating: r => r.avg_stars ?? -1, count: r => r.ratings }[S.sort];
   rows.sort((a, b) => key(b) - key(a) || b.ratings - a.ratings || a.name.localeCompare(b.name));
   const word = rows.length === 1 ? catWord.replace(/s$/, "") : catWord;
   $("rTitle").textContent = !S.city ? "Places"
     : S.query.trim() ? `${rows.length}${rows.length === 60 ? "+" : ""} ${rows.length === 1 ? "match" : "matches"} in ${S.city}`
+    : S.near && S.source === "live" ? `${rows.length} ${word} near you`
     : S.source === "live" ? `${rows.length} rated ${word} in ${S.city}` : `${rows.length} ${word} in ${S.city}`;
   const f = currentFilters();
   const active = Object.entries(f).flatMap(([d, v]) => d === "school" ? [v.map(shortCollege).join(" or ") + " alumni"] : v);
@@ -334,6 +383,10 @@ function renderList(){
   if (S.loading && !rows.length){ $("list").innerHTML = `<div class="empty"><p>Loading…</p></div>`; return; }
   if (!S.city){
     $("list").innerHTML = `<div class="empty"><h3>No places yet</h3><p>${S.source === "live" ? "Be the first: rate a place you know and it will show up here." : ""}</p>${S.source === "live" ? `<button type="button" class="btn primary" data-go="rate">Rate a place →</button>` : ""}</div>`;
+    return;
+  }
+  if (!rows.length && S.near && S.source === "live" && !S.query.trim()){
+    $("list").innerHTML = `<div class="empty"><h3>Nothing listed near you yet</h3><p>Sayso covers Baton Rouge, New Orleans, St. Petersburg, Tampa and New York. Pick a city, or rate a place near you to add it.</p><button type="button" class="btn primary" data-go="rate">Rate a place →</button></div>`;
     return;
   }
   if (!rows.length){
@@ -355,7 +408,7 @@ function renderList(){
     const posts = S.posts[r.place_id] || [], dishes = S.dishes[r.place_id] || [];
     return `<article class="card">
       <div class="card-head">
-        <div style="min-width:0"><h3>${esc(r.name)}</h3><div class="meta">${esc(r.category)}${r.neighborhood ? " · " + esc(r.neighborhood) : ""}</div>
+        <div style="min-width:0"><h3>${esc(r.name)}</h3><div class="meta">${esc(r.category)}${r.neighborhood ? " · " + esc(r.neighborhood) : ""}${r.distance_m != null ? " · " + esc(fmtDist(r.distance_m)) : ""}</div>
           <div class="ratings"><span>${r.avg_stars != null ? `<span class="st">★ ${(+r.avg_stars).toFixed(1)}</span> <small>(${r.ratings} rating${r.ratings === 1 ? "" : "s"})</small>` : "<small>No ratings yet</small>"}</span>${crowdRt}</div></div>
         <div class="fig">${fig}</div>
       </div>
@@ -690,7 +743,10 @@ document.addEventListener("click", async e => {
   }
   if (t.dataset.src || t.id === "srcSample" || t.id === "srcLive"){
     S.source = t.dataset.src || (t.id === "srcLive" ? "live" : "sample"); S.sourceChosen = true; S.open.clear(); S.tab = "explore";
-    render(); refreshExplore(); return;
+    if (S.source === "sample") S.near = null;
+    render(); refreshExplore();
+    if (S.source === "live" && !S.near && geoPref.get() !== "off") useMyLocation(true);
+    return;
   }
   if (t.id === "authBtn"){
     if (S.user){ await sb.auth.signOut(); } else { S.tab = "signin"; S.authMode = "signin"; render(); $("email").focus(); }
@@ -717,7 +773,7 @@ document.addEventListener("click", async e => {
   }
   if (t.dataset.rate){
     const r = S.rows.find(x => x.place_id === t.dataset.rate);
-    S.tab = "rate"; S.rateCity = S.city;
+    S.tab = "rate"; S.rateCity = r?.city || S.city;
     S.ratePick = r ? { id: r.place_id, name: r.name, category: r.category, neighborhood: r.neighborhood } : null;
     render(); prepareRate(); if (r) loadMyReview(r.place_id);
     return;
@@ -757,7 +813,11 @@ for (const [which, { pre }] of Object.entries(PICKERS)){
     if (e.key === "ArrowUp"){ e.preventDefault(); (b.previousElementSibling?.tagName === "BUTTON" ? b.previousElementSibling : $(pre + "Search")).focus(); }
   });
 }
-$("city").addEventListener("change", e => { S.city = e.target.value; S.open.clear(); runSearch(); });
+$("city").addEventListener("change", e => { S.city = e.target.value; S.near = null; S.open.clear(); renderFilters(); runSearch(); });
+$("nearBtn").addEventListener("click", () => {
+  if (S.near){ S.near = null; S.note = ""; renderFilters(); runSearch(); }
+  else useMyLocation(false);
+});
 $("focus").addEventListener("change", e => { S.focus = e.target.value; renderList(); });
 $("sort").addEventListener("change", e => { S.sort = e.target.value; renderList(); });
 $("school").addEventListener("change", e => {
@@ -1034,4 +1094,6 @@ sb.auth.onAuthStateChange((event, session) => {
     if (!S.sourceChosen && count > 0) S.source = "live";
   } catch {}
   render(); refreshExplore();
+  // live ratings: show what's near you (asks for location once; a "no" is remembered)
+  if (S.source === "live" && geoPref.get() !== "off") useMyLocation(true);
 })();
