@@ -10,13 +10,9 @@ const K = 5, MAX_FILTERS = 3;
 const DIMS = {
   age_band:  { label: "Age",       opts: ["18-24","25-34","35-44","45-54","55-64","65+"] },
   gender:    { label: "Gender",    opts: ["Woman","Man","Non-binary"] },
-  politics:  { label: "Politics",  opts: ["Liberal","Moderate","Conservative","Libertarian","Apolitical"] },
-  religion:  { label: "Religion",  opts: ["Christian","Catholic","Jewish","Muslim","Hindu","Buddhist","Spiritual","None"] },
   education: { label: "Education", opts: ["High school","Some college","Bachelor's","Graduate"] },
-  income:    { label: "Income",    opts: ["Under $50k","$50-100k","$100-200k","$200k+"] },
 };
 const DK = Object.keys(DIMS);
-const SENSITIVE = ["politics","religion"];
 const CATS = ["Bar","Restaurant","Coffee shop","Yoga studio","Gym","Club","Salon","Other"];
 const FREQ = { first: "First visit", few: "A few times", regular: "Regular" };
 const $ = id => document.getElementById(id);
@@ -301,7 +297,7 @@ async function runSearch(){
 /* ---------------- Share to see ----------------
    You can only filter by, and see breakdowns for, traits you've answered in your profile.
    The database enforces this too; sample mode (invented data) stays fully open. */
-const canSee = d => S.source === "sample" || (d === "school" ? mySchools().length > 0 : !!S.profile?.[d]);
+const canSee = d => S.source === "sample" || (d === "school" ? mySchools().length > 0 : d === "age_band" ? !!(S.profile?.birth_date || S.profile?.age_band) : !!S.profile?.[d]);
 const visibleDims = () => DK.filter(canSee);
 const LOCK = `<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg>`;
 function unlockLink(text){ return `<button type="button" class="linkish" data-go="${S.user ? "profile" : "signin"}">${esc(text)}</button>`; }
@@ -462,7 +458,7 @@ async function searchRatePlaces(){
     .eq("city", S.rateCity).eq("status", "open").ilike("name", `%${q}%`).order("name").limit(20);
   if (seq === rateSeq){ S.rateResults = data || []; renderRate(); }
 }
-function profileLine(){ return DK.map(d => S.profile?.[d]).filter(Boolean).join(" · "); }
+function profileLine(){ const p = S.profile || {}; return [ageBandOf(p.birth_date) || p.age_band, p.gender, p.education].filter(Boolean).join(" · "); }
 function renderDishes(){
   $("dishRows").innerHTML = S.items.map((it, i) => `<div class="dish">
       <input type="text" list="dishList" maxlength="80" placeholder="e.g. Shrimp po-boy" data-dish-name="${i}" value="${esc(it.name)}" aria-label="Dish ${i + 1}">
@@ -534,7 +530,34 @@ function renderRate(){
    but a removed answer can't be added back for 60 days. */
 const LOCK_DAYS = 60;
 const TRAIT_KEY = { college: "school", grad: "grad_school" };
-const TRAIT_LABEL = { ...Object.fromEntries(DK.map(d => [d, DIMS[d].label])), school: "College", grad_school: "Grad school" };
+const TRAIT_LABEL = { birth_date: "Birthday", gender: "Gender", education: "Education", school: "College", grad_school: "Grad school", home_city: "Where you live", born_city: "Where you were born" };
+const PROFILE_FIELDS = ["birth_date", "gender", "education", "school", "grad_school", "home_city", "born_city"];
+const ELSEWHERE = "Somewhere else";
+const isoDate = d => d.toISOString().slice(0, 10);
+const yearsSince = iso => { const b = new Date(iso + "T00:00:00"), n = new Date(); let y = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) y--; return y; };
+function ageBandOf(iso){ if (!iso) return null; const y = yearsSince(iso); return y < 25 ? "18-24" : y < 35 ? "25-34" : y < 45 ? "35-44" : y < 55 ? "45-54" : y < 65 ? "55-64" : "65+"; }
+// a dropdown that respects the 60-day lock: locked answers can be kept or removed; removed ones wait
+function lockedSelect(field, id, label, options, value, emptyLabel = "Prefer not to say"){
+  const until = lockUntil(field);
+  let opts, note = "", disabled = false;
+  if (until && value){ opts = `<option value="">${esc(emptyLabel)} (remove)</option><option selected>${esc(value)}</option>`; note = `Locked until ${fmtDate(until)}. You can still remove it.`; }
+  else if (until){ opts = `<option value="">${esc(emptyLabel)}</option>`; disabled = true; note = `You can add this again on ${fmtDate(until)}.`; }
+  else opts = `<option value="">${esc(emptyLabel)}</option>` + options.map(o => `<option${value === o ? " selected" : ""}>${esc(o)}</option>`).join("");
+  return `<label class="field"><span>${esc(label)}</span><select id="${id}"${disabled ? " disabled" : ""}>${opts}</select>${note ? `<small class="lock-note">${LOCK}<span>${esc(note)}</span></small>` : ""}</label>`;
+}
+function birthdayField(p){
+  const v = p.birth_date || "", until = lockUntil("birth_date");
+  const max = isoDate(new Date(new Date().setFullYear(new Date().getFullYear() - 18)));
+  let control, note;
+  if (S.removeBirthday){ control = `<input type="date" id="p_birth" value="" disabled>`; note = `Your birthday will be removed when you save. <button type="button" class="linkish" data-birthday="undo">Undo</button>`; }
+  else if (until && v){ control = `<input type="date" id="p_birth" value="${esc(v)}" disabled>`; note = `${LOCK} Locked until ${esc(fmtDate(until))}. <button type="button" class="linkish" data-birthday="remove">Remove</button>`; }
+  else if (until){ control = `<input type="date" id="p_birth" value="" disabled>`; note = `${LOCK} You can add your birthday again on ${esc(fmtDate(until))}.`; }
+  else {
+    control = `<input type="date" id="p_birth" value="${esc(v)}" min="1900-01-01" max="${max}">`;
+    note = v ? `Others only see your age range (${esc(ageBandOf(v))}).` : p.age_band ? `Add your birthday so your age range (${esc(p.age_band)}) stays up to date.` : "Others only ever see an age range, never your birthday.";
+  }
+  return `<div class="field"><label for="p_birth">Birthday</label>${control}<small class="lock-note"><span>${note}</span></small></div>`;
+}
 function lockUntil(field){
   const t = S.profile?.trait_changed_at?.[field]; if (!t) return null;
   const until = new Date(new Date(t).getTime() + LOCK_DAYS * 864e5);
@@ -546,7 +569,7 @@ function openLockDialog(fields, next){
   const d = $("lockDialog");
   $("lockUntilDate").textContent = fmtDate(new Date(Date.now() + LOCK_DAYS * 864e5));
   $("lockList").innerHTML = fields.map(f => {
-    const v = next[f], shown = (f === "school" || f === "grad_school") ? shortCollege(v) : v;
+    const v = next[f], shown = (f === "school" || f === "grad_school") ? shortCollege(v) : f === "birth_date" ? fmtDate(new Date(v + "T00:00:00")) : v;
     return `<li><b>${esc(shown)}</b><span>${esc(TRAIT_LABEL[f])}</span></li>`;
   }).join("");
   if (typeof d.showModal !== "function"){            // very old browsers
@@ -562,25 +585,14 @@ $("lockDialog").addEventListener("close", () => {
 });
 function fillProfileForm(){
   const p = S.profile || {};
-  $("pFields").innerHTML = DK.map(d => {
-    const v = p[d] || "", until = lockUntil(d);
-    let opts, note = "", disabled = false;
-    if (until && v){            // locked with an answer: keep it or remove it
-      opts = `<option value="">Prefer not to say (remove)</option><option selected>${esc(v)}</option>`;
-      note = `Locked until ${fmtDate(until)}. You can still remove it.`;
-    } else if (until){          // recently removed: can't add back yet
-      opts = `<option value="">Prefer not to say</option>`; disabled = true;
-      note = `You can add this again on ${fmtDate(until)}.`;
-    } else {
-      opts = `<option value="">Prefer not to say</option>` + DIMS[d].opts.map(o => `<option${v === o ? " selected" : ""}>${esc(o)}</option>`).join("");
-    }
-    return `<label class="field"><span>${DIMS[d].label}</span><select id="p_${d}"${disabled ? " disabled" : ""}>${opts}</select>${note ? `<small class="lock-note">${LOCK}<span>${esc(note)}</span></small>` : ""}</label>`;
-  }).join("");
-  const cities = liveCityCache || [];
-  const opts = !p.home_city || cities.includes(p.home_city) ? cities : [...cities, p.home_city];
-  $("pCity").innerHTML = `<option value="">Somewhere else / prefer not to say</option>` + opts.map(c => `<option${c === p.home_city ? " selected" : ""}>${esc(c)}</option>`).join("");
+  $("pFields").innerHTML = birthdayField(p)
+    + lockedSelect("gender", "p_gender", "Gender", DIMS.gender.opts, p.gender || "")
+    + lockedSelect("education", "p_education", "Education", DIMS.education.opts, p.education || "");
+  const places = [...(liveCityCache || []), ELSEWHERE];
+  const withSaved = v => (v && !places.includes(v) ? [...places, v] : places);
+  $("pPlaces").innerHTML = lockedSelect("home_city", "pCity", "Where you live now", withSaved(p.home_city), p.home_city || "")
+    + lockedSelect("born_city", "pBorn", "Where you were born", withSaved(p.born_city), p.born_city || "");
   S.college = p.school || ""; S.grad = p.grad_school || ""; $("pCollegeSearch").value = ""; $("pGradSearch").value = "";
-  $("pConsent").checked = !!p.sensitive_consent_at;
   renderCollege();
   if ((S.college || S.grad) && !collegeData) loadColleges().then(renderCollege).catch(() => {});
 }
@@ -779,15 +791,17 @@ document.addEventListener("click", async e => {
     return;
   }
   if (t.id === "matchMe"){
-    if (!S.profile || !(S.profile.age_band || S.profile.gender)){
+    if (!S.profile || !(S.profile.birth_date || S.profile.age_band || S.profile.gender)){
       S.tab = S.user ? "profile" : "signin"; render();
       if (S.user){ $("pMsg").className = "msg"; $("pMsg").textContent = "Add your age or gender so “Like me” knows what to match."; }
       return;
     }
     for (const d of DK) S.sel[d].clear();
     S.school = false;
-    for (const d of ["age_band","gender"]) if (S.profile[d]) S.sel[d].add(S.profile[d]);
-    S.focus = S.profile.age_band ? "age_band" : "gender"; S.note = "";
+    const myAge = ageBandOf(S.profile.birth_date) || S.profile.age_band;
+    if (myAge) S.sel.age_band.add(myAge);
+    if (S.profile.gender) S.sel.gender.add(S.profile.gender);
+    S.focus = myAge ? "age_band" : "gender"; S.note = "";
     renderFilters(); runSearch(); return;
   }
   if (t.id === "clear"){ DK.forEach(d => S.sel[d].clear()); S.school = false; S.note = ""; renderFilters(); runSearch(); return; }
@@ -797,6 +811,11 @@ document.addEventListener("click", async e => {
     $(pre + "Search").value = ""; renderPicker(which); return;
   }
   if (t.dataset.clear){ const which = t.dataset.clear, { pre, key } = PICKERS[which]; S[key] = ""; renderPicker(which); $(pre + "Search").focus(); return; }
+  if (t.dataset.birthday){
+    S.removeBirthday = t.dataset.birthday === "remove";
+    const first = $("pFields").firstElementChild; if (first) first.outerHTML = birthdayField(S.profile || {});
+    return;
+  }
   if (t.dataset.undo){ const which = t.dataset.undo, { key } = PICKERS[which]; S[key] = S.profile?.[TRAIT_KEY[which]] || ""; renderPicker(which); return; }
 });
 $("pFields").addEventListener("change", e => { if (e.target.id === "p_education") renderSchoolsVisibility(); });
@@ -936,8 +955,15 @@ $("profileForm").addEventListener("submit", async e => {
   e.preventDefault(); if (!S.user) return;
   const msg = $("pMsg");
   const next = { user_id: S.user.id };
-  DK.forEach(d => next[d] = $("p_" + d).value || null);
-  next.home_city = $("pCity").value.trim().slice(0, 60) || null;
+  next.birth_date = S.removeBirthday ? null : ($("p_birth").value || null);
+  if (next.birth_date){
+    if (next.birth_date < "1900-01-01" || next.birth_date > isoDate(new Date())){ msg.className = "msg err"; msg.textContent = "Please check your birthday."; return; }
+    if (yearsSince(next.birth_date) < 18){ msg.className = "msg err"; msg.textContent = "Sayso is for people 18 and older."; return; }
+  }
+  next.gender = $("p_gender").value || null;
+  next.education = $("p_education").value || null;
+  next.home_city = $("pCity").value || null;
+  next.born_city = $("pBorn").value || null;
   // college only applies to Bachelor's or Graduate; grad school only to Graduate
   next.school = (next.education === "Bachelor's" || next.education === "Graduate") ? (officialCollege(S.college.trim()).slice(0, 160) || null) : null;
   next.grad_school = next.education === "Graduate" ? (officialCollege(S.grad.trim()).slice(0, 160) || null) : null;
@@ -946,11 +972,8 @@ $("profileForm").addEventListener("submit", async e => {
     const old = S.profile?.[f];
     if (old && next[f] && old !== next[f] && lockUntil(f) && officialCollege(old) === next[f]) next[f] = old;
   }
-  const sensitive = SENSITIVE.some(d => next[d]);
-  if (sensitive && !$("pConsent").checked){ msg.className = "msg err"; msg.textContent = "Tick the consent box to share politics or religion, or set them to “Prefer not to say”."; return; }
-  next.sensitive_consent_at = sensitive ? (S.profile?.sensitive_consent_at || new Date().toISOString()) : null;
   // anything being set or changed locks for 60 days, so ask first
-  const locking = [...DK, "school", "grad_school"].filter(f => next[f] && next[f] !== (S.profile?.[f] || null));
+  const locking = PROFILE_FIELDS.filter(f => next[f] && next[f] !== (S.profile?.[f] || null));
   if (locking.length && !S.lockConfirmed){ msg.textContent = ""; openLockDialog(locking, next); return; }
   S.lockConfirmed = false;
   $("pSave").disabled = true; msg.className = "msg"; msg.textContent = "Saving…";
@@ -961,7 +984,7 @@ $("profileForm").addEventListener("submit", async e => {
     msg.textContent = /again on/.test(error.message || "") ? error.message + "." : "Couldn't save: " + error.message;
     return;
   }
-  S.profile = data; fillProfileForm(); msg.className = "msg ok"; msg.textContent = "Saved. Only you can see this.";
+  S.profile = data; S.removeBirthday = false; fillProfileForm(); msg.className = "msg ok"; msg.textContent = "Saved. Only you can see this.";
   S.crowd = {}; if (S.source === "live") runSearch();   // what you can see depends on what you share
   renderChrome();
 });

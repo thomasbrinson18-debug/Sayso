@@ -307,7 +307,7 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
   <div class="gutter">
     <span class="tag mono">Crowd ratings · Beta</span>
     <h1>See who<br>goes there.</h1>
-    <p>Rate the places you go. Filter any city by the crowd: age, politics, faith, school and more.</p>
+    <p>Rate the places you go. Filter any city by the crowd: age, gender, college and more.</p>
   </div>
 </section>
 
@@ -412,10 +412,8 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
         </div>
         <p class="hint">Each school counts toward its own alumni crowd, so a grad degree counts fully for both.</p>
       </div>
-      <div class="grid2">
-        <label class="field"><span>Home city</span><select id="pCity"></select></label>
-      </div>
-      <label class="check consent"><input type="checkbox" id="pConsent"> <span>I agree to share my politics and religion answers. They are only used in anonymous group totals, and I can remove them anytime by choosing “Prefer not to say.”</span></label>
+      <div class="grid2" id="pPlaces"></div>
+      <p class="hint">Where you live and where you were born will power a <b>locals</b> filter: places people who grew up and still live in a city actually go.</p>
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button type="submit" class="btn primary" id="pSave">Save profile →</button><p class="msg" id="pMsg" role="status"></p></div>
     </form>
     <div class="aside">
@@ -457,7 +455,7 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 
       <h3>How it works</h3>
       <ol class="steps">
-        <li><b>Share what you're comfortable with.</b> Age, gender, politics, religion, education, income, college. Every answer is optional, and answers lock for 60 days so crowds stay honest.</li>
+        <li><b>Share what you're comfortable with.</b> Your birthday (others only see an age range), gender, education, college, and where you live and were born. Every answer is optional, and answers lock for 60 days so crowds stay honest.</li>
         <li><b>Rate the places you go.</b> Stars, how often you go, what you ordered and a photo if you like.</li>
         <li><b>See the crowd.</b> Filter any place by who rates it, and see what people like you think of it.</li>
       </ol>
@@ -544,6 +542,6 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-12-02.1"></script>
+<script src="app.js?v=2026-12-08.1"></script>
 </body>
 </html>
