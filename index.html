@@ -314,7 +314,8 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 
 .explore{display:flex;flex-direction:column;align-items:stretch;gap:16px;max-width:860px;margin:0 auto}
 .explore > *,.filterbar > *{min-width:0}
-.rhead{margin-bottom:0}
+.rhead{margin-bottom:0;align-items:flex-start}
+.demo-toggle{flex:none;margin-top:6px}
 .filterbar{display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
 .cats{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
 .cats .chip{flex:none}
@@ -417,6 +418,7 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
     <div id="mineStrip" class="mine-strip" hidden></div>
     <div class="rhead">
       <div><h2 id="rTitle">Places</h2><p class="summary" id="summary"></p></div>
+      <button type="button" class="chip demo-toggle" id="demoToggle" data-src="sample" aria-pressed="false" title="Switch between real ratings and invented sample data">Sample data</button>
     </div>
     <div class="filterbar" aria-label="Filters">
       <div class="chips cats" id="cats" aria-label="Type of place"></div>
@@ -641,6 +643,6 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-12-08.7"></script>
+<script src="app.js?v=2026-12-08.8"></script>
 </body>
 </html>

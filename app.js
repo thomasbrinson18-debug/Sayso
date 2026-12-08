@@ -662,6 +662,10 @@ function renderChrome(){
   b.hidden = S.source !== "sample" || S.tab !== "explore";
   b.innerHTML = `<span class="tag mono">Demo</span><span>Invented places and people, with every filter unlocked so you can try them.</span> <button type="button" data-src="live">Back to real places</button>`;
   $("authBtn").textContent = S.user ? "Sign out" : "Sign in";
+  // Sample data switch on the Places page: filled when the demo is on
+  const demo = $("demoToggle");
+  demo.dataset.src = S.source === "sample" ? "live" : "sample";
+  demo.setAttribute("aria-pressed", String(S.source === "sample"));
   if (S.tab === "signin") renderAuth();
   renderMineStrip();
 }
