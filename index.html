@@ -287,13 +287,82 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 .foot a{color:inherit}
 .kbadge{display:inline-block;font-family:var(--f-mono);font-size:11px;background:var(--yellow);color:var(--navy);padding:1px 6px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ===== Layout v2: search-first header, compact filter bar, your ratings on the home page, phone bottom nav ===== */
+.appbar .bar{gap:10px 16px}
+.brand{border:0;background:none;padding:0;cursor:pointer;color:var(--navy)}
+.search{flex:1 1 300px;display:flex;align-items:center;min-width:0;height:42px;border:2px solid var(--navy);background:var(--card)}
+.search:focus-within{outline:2px solid var(--blue);outline-offset:2px}
+.search svg{flex:none;margin:0 6px 0 10px;color:var(--muted)}
+.search input{flex:1 1 auto;min-width:0;width:auto;height:100%;border:0;background:transparent;padding:0 6px;font-size:15px}
+.search input:focus{outline:none}
+.search-in{flex:none;display:flex;align-items:center;height:100%;padding:0 8px 0 10px;border-left:1px solid var(--border);font-family:var(--f-mono);font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.search select{flex:0 1 auto;width:auto;max-width:48%;height:100%;border:0;background:transparent;padding:0 6px 0 0;font-weight:600;font-size:14px}
+.search select:focus{outline:none}
+.tabs{gap:4px 18px}
+.rate-cta{padding:10px 14px;white-space:nowrap}
+#authBtn{padding:9px 12px}
+
+.hero{padding-block:28px 32px}
+.hero h1{font-size:clamp(30px,5.5vw,48px);margin-top:14px}
+.hero p{max-width:560px}
+.hero-cta{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:18px}
+.hero .btn.cta{background:var(--yellow);border-color:var(--yellow);color:var(--navy)}
+.hero .btn.on-navy{border-color:var(--on-navy);color:var(--on-navy);background:transparent}
+.hero .btn.on-navy:hover{background:oklch(30% .05 249.5)}
+.banner{margin:16px auto 0}
+
+.explore{display:flex;flex-direction:column;gap:16px;max-width:860px;margin:0 auto}
+.rhead{margin-bottom:0}
+.filterbar{display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
+.cats{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.cats .chip{flex:none}
+.frow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.frow .flabel{margin:0}
+.fbtns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fbtn{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--navy);background:var(--card);padding:6px 10px;cursor:pointer;font-size:13.5px;font-weight:500;color:var(--navy);max-width:100%}
+.fbtn:hover{background:var(--secondary)}
+.fbtn.on{background:var(--navy);color:var(--on-navy)}
+.fbtn.alt{border-style:dashed}
+.fbtn[aria-expanded="true"]{box-shadow:0 0 0 2px var(--blue)}
+.fbtn .caret{font-size:10px}
+.fbtn > span:not(.caret):not(.logo){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.fbtn .logo{--s:18px;border-width:1px}
+.fpanel{display:flex;flex-direction:column;gap:8px;border-top:1px dashed var(--border);padding-top:10px}
+.fsort{border-top:1px solid var(--border);padding-top:10px;gap:8px 18px}
+.mini{display:flex;align-items:center;gap:6px;font-family:var(--f-mono);font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.mini select{width:auto;border-width:1px;padding:5px 8px;font-family:var(--f-body);font-size:13.5px;text-transform:none;letter-spacing:0;color:var(--navy)}
+.notice{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px dashed var(--border);border-left:4px solid var(--yellow);padding:12px 14px;font-size:14px}
+.notice svg{margin-top:3px;flex:none}
+
+.mine-strip{display:flex;flex-direction:column;gap:10px}
+.strip-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.strip-head h2{font-size:18px}
+.strip-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.tile{display:flex;flex-direction:column;gap:3px;min-width:0;text-align:left;border:1px solid var(--border);border-radius:12px;background:var(--card);padding:10px 12px;cursor:pointer;color:var(--navy)}
+.tile:hover{border-color:var(--navy)}
+.tile b{font-family:var(--f-display);font-weight:700;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .t-stars{font-weight:600;font-size:14px}
+.tile small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.bottomnav{display:none}
+@media (max-width:760px){
+  .appbar .tabs,.appbar .rate-cta{display:none}
+  .appbar .bar{gap:8px 10px}
+  .brand{order:1} #authBtn{order:2;margin-left:auto} .search{order:3;flex-basis:100%}
+  .strip-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bottomnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;inset:auto 0 0 0;z-index:9;background:var(--cream);border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .bottomnav button{display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:none;padding:8px 2px 7px;cursor:pointer;font-size:11px;color:var(--muted)}
+  .bottomnav button[aria-selected="true"]{color:var(--navy);font-weight:600}
+  .foot{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+}
 </style>
 </head>
 <body>
 
 <header class="appbar">
-  <div class="gutter">
-    <span class="brand">
+  <div class="gutter bar">
+    <button type="button" class="brand" data-go="explore" data-home="1" aria-label="Sayso home">
       <svg viewBox="690 440 640 960" role="img" aria-label="Sayso logo">
         <g stroke="#000" stroke-width="12" stroke-linejoin="round">
           <path fill="#FF5254" d="M718,890 C712,700 820,568 955,568 C1010,568 1050,585 1085,612 L1085,910 C1070,1030 1000,1120 918,1178 C870,1270 800,1340 716,1385 Z"/>
@@ -310,28 +379,33 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
         </g>
       </svg>
       <span class="wordmark">Sayso</span>
-    </span>
+    </button>
+    <form class="search" id="searchForm" role="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Zm5.5-2 5 5"/></svg>
+      <input type="search" id="q" placeholder="Search bars, restaurants, gyms…" autocomplete="off" aria-label="Search places by name">
+      <span class="search-in" aria-hidden="true">in</span>
+      <select id="city" aria-label="City"></select>
+    </form>
     <nav class="tabs" role="tablist" aria-label="Sections">
-      <button type="button" role="tab" id="tabExplore" data-tab="explore" aria-selected="true">Explore</button>
-      <button type="button" role="tab" id="tabRate" data-tab="rate" aria-selected="false">Rate a place</button>
+      <button type="button" role="tab" id="tabExplore" data-tab="explore" aria-selected="true">Places</button>
       <button type="button" role="tab" id="tabMine" data-tab="mine" aria-selected="false">Your ratings</button>
-      <button type="button" role="tab" id="tabProfile" data-tab="profile" aria-selected="false">Your profile</button>
-      <button type="button" role="tab" id="tabAbout" data-tab="about" aria-selected="false">About</button>
+      <button type="button" role="tab" id="tabProfile" data-tab="profile" aria-selected="false">Profile</button>
     </nav>
-    <span class="spacer"></span>
-    <div class="seg" role="group" aria-label="Data source">
-      <button type="button" id="srcSample" aria-pressed="true">Sample</button>
-      <button type="button" id="srcLive" aria-pressed="false">Live</button>
-    </div>
-    <button type="button" class="btn primary" id="authBtn">Sign in</button>
+    <button type="button" class="btn primary rate-cta" data-tab="rate">+ Rate a place</button>
+    <button type="button" class="btn" id="authBtn">Sign in</button>
   </div>
 </header>
 
-<section class="hero">
+<section class="hero" id="hero" hidden>
   <div class="gutter">
     <span class="tag mono">Crowd ratings · Beta</span>
-    <h1>See who<br>goes there.</h1>
-    <p>Rate the places you go. Filter any city by the crowd: age, gender, college and more.</p>
+    <h1>See who goes there.</h1>
+    <p>Rate the places you go. Then see where people your age, your college crowd and the locals actually go.</p>
+    <div class="hero-cta">
+      <button type="button" class="btn cta" data-go="signin" data-authmode="signup">Create a free account</button>
+      <button type="button" class="btn on-navy" data-go="about">How it works</button>
+      <button type="button" class="btn on-navy" data-src="sample">Try the demo</button>
+    </div>
   </div>
 </section>
 
@@ -339,35 +413,23 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 
 <main class="gutter">
   <section id="view-explore" class="explore">
-    <aside class="rail" aria-label="Filters">
-      <div class="fgroup">
-        <div class="city-head"><label class="flabel" for="city">City</label>
-          <button type="button" class="near-btn" id="nearBtn" aria-pressed="false" hidden><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg><span> Near me</span></button>
-        </div>
-        <select id="city"></select>
-      </div>
-      <div class="fgroup"><span class="flabel">Type of place</span><div class="chips" id="cats"></div></div>
-      <div class="crowd-head"><h2>Who's in the crowd</h2><button type="button" class="btn" id="matchMe">Like me</button></div>
-      <div id="dimFilters" style="display:flex;flex-direction:column;gap:16px"></div>
-      <label class="check"><input type="checkbox" id="school"> <span id="schoolLabel">Went to my college</span></label>
-      <button type="button" class="btn ghost" id="clear" style="align-self:flex-start">Clear crowd filters →</button>
-    </aside>
-    <div style="min-width:0">
-      <div class="rhead">
-        <div><h2 id="rTitle">Places</h2><p class="summary" id="summary"></p></div>
-        <div class="controls">
-          <label for="q">Find a place<input type="text" id="q" placeholder="Name…" autocomplete="off"></label>
-          <label for="focus">Crowd shown by<select id="focus"></select></label>
-          <label for="sort">Sort<select id="sort">
-            <option value="match">Most like my filter</option>
-            <option value="crowd">Top rated by this crowd</option>
-            <option value="rating">Top rated overall</option>
-            <option value="count">Most reviewed</option>
-          </select></label>
-        </div>
-      </div>
-      <div class="list" id="list"></div>
+    <div id="mineStrip" class="mine-strip" hidden></div>
+    <div class="rhead">
+      <div><h2 id="rTitle">Places</h2><p class="summary" id="summary"></p></div>
     </div>
+    <div class="filterbar" aria-label="Filters">
+      <div class="chips cats" id="cats" aria-label="Type of place"></div>
+      <div class="frow">
+        <span class="flabel">Who goes there</span>
+        <div class="fbtns" id="dimBtns"></div>
+      </div>
+      <div class="fpanel" id="dimPanel" hidden></div>
+      <div class="frow fsort">
+        <label class="mini" for="sort">Sort<select id="sort"></select></label>
+        <label class="mini" for="focus">Crowd chart<select id="focus"></select></label>
+      </div>
+    </div>
+    <div class="list" id="list"></div>
   </section>
 
   <section id="view-rate" class="panel" hidden>
@@ -488,6 +550,8 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
         <li><b>See the crowd.</b> Filter any place by who rates it, and see what people like you think of it.</li>
       </ol>
 
+      <p><button type="button" class="btn" data-src="sample">Try the demo with sample data</button></p>
+
       <h3>Where</h3>
       <p>Baton Rouge, New Orleans, St. Petersburg, Tampa and New York, with more cities on the way.</p>
 
@@ -566,10 +630,16 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
     </div>
   </form>
 </dialog>
-<footer class="gutter foot"><span class="mono">Sayso · crowd ratings · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></span><span>Business listings © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>, CDLA Permissive 2.0 · College list: U.S. Department of Education (IPEDS) · College logos via Wikimedia Commons and schools' own sites</span></footer>
+<footer class="gutter foot"><span class="mono">Sayso · crowd ratings · <button type="button" class="linkish" data-go="about">About</button> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></span><span>Business listings © <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a>, CDLA Permissive 2.0 · College list: U.S. Department of Education (IPEDS) · College logos via Wikimedia Commons and schools' own sites</span></footer>
+<nav class="bottomnav" aria-label="Sections">
+  <button type="button" data-tab="explore" aria-selected="true"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>Places</button>
+  <button type="button" data-tab="rate" aria-selected="false"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>Rate</button>
+  <button type="button" data-tab="mine" aria-selected="false"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 2 3.1 6.6 7 .9-5.1 4.9 1.3 7L12 18l-6.3 3.4 1.3-7L1.9 9.5l7-.9L12 2Z"/></svg>Your ratings</button>
+  <button type="button" data-tab="profile" aria-selected="false"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-5 0-9 2.5-9 6v2h18v-2c0-3.500-4-6-9-6Z"/></svg>Profile</button>
+</nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-12-08.4"></script>
+<script src="app.js?v=2026-12-08.5"></script>
 </body>
 </html>

@@ -243,7 +243,7 @@ function nearestCity(pt){
 }
 function fmtDist(m){ const mi = m / 1609.34; return mi < 0.1 ? "under 0.1 mi" : mi < 10 ? mi.toFixed(1) + " mi" : Math.round(mi) + " mi"; }
 function useMyLocation(auto){
-  if (!navigator.geolocation){ if (!auto){ S.note = "Your browser can't share its location. Pick a city instead."; renderList(); } return; }
+  if (!navigator.geolocation){ if (!auto){ S.note = "Your browser can't share its location. Pick a city instead."; renderFilters(); renderList(); } return; }
   if (!auto){ S.note = "Finding places near you…"; renderList(); }
   navigator.geolocation.getCurrentPosition(async pos => {
     geoPref.set("on");
@@ -257,7 +257,7 @@ function useMyLocation(auto){
     render(); runSearch();
   }, err => {
     if (err.code === 1) geoPref.set("off");   // they said no: don't ask again on every visit
-    if (!auto){ S.note = err.code === 1 ? "Location is blocked for saysoplaces.com. Allow it in your browser's site settings, or pick a city." : "Couldn't get your location. Pick a city instead."; renderList(); }
+    if (!auto){ S.note = err.code === 1 ? "Location is blocked for saysoplaces.com. Allow it in your browser's site settings, or pick a city." : "Couldn't get your location. Pick a city instead."; renderFilters(); renderList(); }
   }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 10 * 60 * 1000 });
 }
 
@@ -268,7 +268,7 @@ const S = {
   college: "", grad: "", // profile form: picked college and grad school names
   authMode: "signin", afterAuth: null, // sign-in page: "signin" | "signup" | "reset"
   focus: "age_band", sort: "match", open: new Set(), query: "", near: null, // near = {lat,lng} when Near me is on
-  rows: [], crowd: {}, posts: {}, dishes: {}, charts: {}, mine: {}, cardMsg: {}, sorted: false, myList: null, mySort: "new", myConfirm: null, myLoading: false, myError: "", exploreStale: false, // mine = your own stars by place loading: false, error: "", note: "",
+  rows: [], crowd: {}, posts: {}, dishes: {}, charts: {}, mine: {}, cardMsg: {}, sorted: false, openDim: null, myList: null, mySort: "new", myConfirm: null, myLoading: false, myError: "", exploreStale: false, // mine = your own stars by place loading: false, error: "", note: "",
   items: [], photos: [], removedPhotos: [], // rating form: dishes [{name,stars}], photos [{path}|{file,url}]
   user: null, profile: null, stars: 0,
   rateCities: [], rateCity: null, rateResults: [], ratePick: null, // ratePick: {id,name,category,neighborhood} or "new"
@@ -365,30 +365,63 @@ function collegesHtml(placeId){
     return `<li>${logoHtml(info, 22)}<span class="cl-name" title="${esc(c.label)}">${esc(shortCollege(c.label))}</span><span class="cl-bar"><i style="width:${Math.min(100, pct)}%"></i></span><span class="pct">~${pct}%</span></li>`;
   }).join("")}</ol><p class="hint">Share of raters who went there. Grad degrees count fully for both schools, so this can add up to more than 100%.</p></div>`;
 }
+const CAT_LABEL = { All: "All", Bar: "Bars", Restaurant: "Restaurants", "Coffee shop": "Coffee", "Yoga studio": "Yoga", Gym: "Gyms", Club: "Clubs", Salon: "Salons", Other: "Other" };
 function renderFilters(){
-  $("city").innerHTML = S.cities.length ? S.cities.map(c => `<option${c === S.city ? " selected" : ""}>${esc(c)}</option>`).join("") : `<option>No places yet</option>`;
+  // city picker lives in the search bar: "Near me" first, then Sayso's cities
+  const nearOpt = S.source === "live" ? `<option value="__near"${S.near ? " selected" : ""}>Near me</option>` : "";
+  $("city").innerHTML = S.cities.length
+    ? nearOpt + S.cities.map(c => `<option${!S.near && c === S.city ? " selected" : ""}>${esc(c)}</option>`).join("")
+    : `<option>No places yet</option>`;
   $("city").disabled = !S.cities.length;
-  $("cats").innerHTML = ["All", ...CATS].map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c === S.cat}">${esc(c === "All" ? "Everything" : c)}</button>`).join("");
+  $("cats").innerHTML = ["All", ...CATS].map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c === S.cat}">${esc(CAT_LABEL[c] || c)}</button>`).join("");
+
+  // who goes there: one button per trait; the open one shows its choices underneath
   for (const d of DK) if (!canSee(d)) S.sel[d].clear();   // a trait you stopped sharing can't stay filtered
-  $("dimFilters").innerHTML = DK.map(d => `<fieldset class="fgroup"><legend>${DIMS[d].label}</legend>${canSee(d)
-    ? `<div class="chips">${DIMS[d].opts.map(o => `<button type="button" class="chip" data-dim="${d}" data-val="${esc(o)}" aria-pressed="${S.sel[d].has(o)}">${esc(o)}</button>`).join("")}</div>`
-    : `<p class="locked-note">${LOCK}<span>${unlockLink(S.user ? "Share your " + DIMS[d].label.toLowerCase() : "Sign in and share yours")} to filter by it.</span></p>`}</fieldset>`).join("");
   const schools = mySchools();
-  $("school").disabled = !schools.length; $("school").checked = S.school && schools.length > 0;
+  if (!schools.length) S.school = false;
   if (schools.length && !collegeData) loadColleges().then(renderFilters).catch(() => {});
-  $("schoolLabel").innerHTML = schools.length
-    ? `Went to my school ` + schools.map(s => `${logoHtml(collegeByName(s) || { name: s }, 20)}${esc(shortCollege(s))}`).join(" or ")
-    : "Went to my school (add your college in your profile)";
+  const filt = filterCount() > 0;
+  const dimBtn = d => {
+    const sel = [...S.sel[d]], open = S.openDim === d;
+    return `<button type="button" class="fbtn${sel.length ? " on" : ""}" data-fopen="${d}" aria-expanded="${open}">${canSee(d) ? "" : LOCK}<span>${DIMS[d].label}${sel.length ? ": " + esc(sel.join(", ")) : ""}</span><span class="caret" aria-hidden="true">${open ? "▴" : "▾"}</span></button>`;
+  };
+  const schoolBtn = schools.length
+    ? `<button type="button" class="fbtn${S.school ? " on" : ""}" data-ftoggle="school" aria-pressed="${S.school}">${schools.map(s => logoHtml(collegeByName(s) || { name: s }, 18)).join("")}<span>My school: ${schools.map(s => esc(shortCollege(s))).join(" or ")}</span></button>`
+    : `<button type="button" class="fbtn" data-fopen="school" aria-expanded="${S.openDim === "school"}">${LOCK}<span>My school</span></button>`;
+  $("dimBtns").innerHTML = DK.map(dimBtn).join("") + schoolBtn
+    + `<button type="button" class="fbtn alt" id="matchMe">People like me</button>`
+    + (filt ? `<button type="button" class="btn ghost" id="clear">Clear</button>` : "");
+  const od = S.openDim, panel = $("dimPanel");
+  panel.hidden = !od;
+  if (od === "school") panel.innerHTML = `<p class="locked-note">${LOCK}<span>${unlockLink(S.user ? "Add your college in your profile" : "Sign in and add your college")} to see where your fellow alumni go.</span></p>`;
+  else if (od) panel.innerHTML = canSee(od)
+    ? `<div class="chips">${DIMS[od].opts.map(o => `<button type="button" class="chip" data-dim="${od}" data-val="${esc(o)}" aria-pressed="${S.sel[od].has(o)}">${esc(o)}</button>`).join("")}</div><p class="hint">Pick one or more. You can combine up to ${MAX_FILTERS} filters.</p>`
+    : `<p class="locked-note">${LOCK}<span>${unlockLink(S.user ? "Share your " + DIMS[od].label.toLowerCase() : "Sign in and share yours")} to filter by it. You see the traits you share.</span></p>`;
+
+  // crowd chart + sort
   const vis = visibleDims();
   if (!vis.includes(S.focus)) S.focus = vis[0] || "age_band";
   $("focus").innerHTML = vis.length ? vis.map(d => `<option value="${d}"${d === S.focus ? " selected" : ""}>${DIMS[d].label}</option>`).join("") : `<option>Nothing shared yet</option>`;
   $("focus").disabled = !vis.length;
-  if (!S.near && S.sort === "near") S.sort = "match";
-  const sorts = [...(S.near && S.source === "live" ? [["near", "Nearest"]] : []), ["match", "Most like my filter"], ["crowd", "Top rated by this crowd"], ["rating", "Top rated overall"], ["count", "Most reviewed"]];
+  const before = S.sort;
+  if (!S.near && S.sort === "near") S.sort = "count";
+  if (!filt && (S.sort === "match" || S.sort === "crowd")) S.sort = S.near && S.source === "live" ? "near" : "count";
+  if (S.sort !== before) S.sorted = false;
+  const sorts = [...(S.near && S.source === "live" ? [["near", "Nearest"]] : []), ...(filt ? [["match", "Best crowd match"], ["crowd", "Top rated by this crowd"]] : []), ["rating", "Top rated"], ["count", "Most rated"]];
   $("sort").innerHTML = sorts.map(([v, l]) => `<option value="${v}"${v === S.sort ? " selected" : ""}>${l}</option>`).join("");
-  $("nearBtn").hidden = S.source !== "live";
-  $("nearBtn").setAttribute("aria-pressed", String(!!S.near));
-  const nearLabel = $("nearBtn").querySelector("span"); if (nearLabel) nearLabel.textContent = S.near ? " Near me: on" : " Near me";
+}
+
+// Home page: your latest ratings, with a way to all of them
+function renderMineStrip(){
+  const el = $("mineStrip");
+  const show = S.tab === "explore" && S.source === "live" && !!S.user && S.myList != null;
+  el.hidden = !show;
+  if (!show) return;
+  const n = S.myList.length, recent = [...S.myList].sort((x, y) => y.when.localeCompare(x.when)).slice(0, 4);
+  el.innerHTML = n
+    ? `<div class="strip-head"><h2>Your recent ratings</h2><button type="button" class="linkish" data-go="mine">See all ${n} →</button></div>
+       <div class="strip-tiles">${recent.map(x => `<button type="button" class="tile" data-go="mine"><b>${esc(x.name)}</b><span class="t-stars">★ ${x.stars.toFixed(1)}</span><small>${esc([x.category, x.city].filter(Boolean).join(" · "))}</small></button>`).join("")}</div>`
+    : `<div class="strip-head"><h2>Your ratings</h2></div><p class="hint">You haven't rated anything yet. Tap a star on any place below and it will show up here.</p>`;
 }
 
 /* ---------------- Stars: square boxes, left half of a box = half star ---------------- */
@@ -432,6 +465,12 @@ async function quickRate(placeId, stars){
     renderActive(); return;
   }
   if (S.tab === "mine") S.exploreStale = true;
+  if (S.myList){                                   // keep the home strip and Your ratings in step
+    const now = new Date().toISOString();
+    if (item) item.when = now;
+    else if (row) S.myList.unshift({ place_id: placeId, stars, freq: null, note: "", items: [], photos: [], when: now, name: row.name, category: row.category || "", city: row.city || S.city || "", neighborhood: row.neighborhood || "" });
+    renderMineStrip();
+  }
   S.cardMsg[placeId] = { kind: "ok", html: profileLine() ? "Saved" : `Saved. <button type="button" class="linkish" data-go="profile">Add your profile</button> so it counts toward crowds.` };
   renderActive();
   // a new rating can unlock the crowd (5 ratings) and changes the chart
@@ -442,7 +481,7 @@ async function quickRate(placeId, stars){
 
 /* ---------------- Your ratings: a private list of everything you've rated ---------------- */
 async function loadMyList(){
-  if (!S.user){ S.myList = null; renderMine(); return; }
+  if (!S.user){ S.myList = null; renderMine(); renderMineStrip(); return; }
   S.myLoading = true; renderMine();
   const { data, error } = await sb.from("reviews")
     .select("place_id,stars,freq,note,items,photos,created_at,updated_at,places(name,category,city,neighborhood)")
@@ -455,7 +494,7 @@ async function loadMyList(){
     name: r.places?.name || "A place that was removed", category: r.places?.category || "", city: r.places?.city || "", neighborhood: r.places?.neighborhood || "",
   }));
   S.myList.forEach(x => { S.mine[x.place_id] = x.stars; });
-  sortMine(); renderMine();
+  sortMine(); renderMine(); renderMineStrip();
 }
 function sortMine(){
   const byName = (x, y) => x.name.localeCompare(y.name);
@@ -559,7 +598,7 @@ function renderList(){
     : S.source === "live" ? `${rows.length} rated ${word} in ${S.city}` : `${rows.length} ${word} in ${S.city}`;
   const f = currentFilters();
   const active = Object.entries(f).flatMap(([d, v]) => d === "school" ? [v.map(shortCollege).join(" or ") + " alumni"] : v);
-  $("summary").textContent = S.note || (active.length ? `Crowd: ${active.join(" · ")}` : `No crowd filter. Pick up to ${MAX_FILTERS} traits, or tap “Like me”.`);
+  $("summary").textContent = S.note || (active.length ? `Who goes there: ${active.join(" · ")}` : "Everyone. Use “Who goes there” to see where your crowd goes.");
 
   if (S.error){ $("list").innerHTML = `<div class="empty"><h3>Something went wrong</h3><p>${esc(S.error)}</p></div>`; return; }
   if (S.loading && !rows.length){ $("list").innerHTML = `<div class="empty"><p>Loading…</p></div>`; return; }
@@ -580,7 +619,8 @@ function renderList(){
     return;
   }
 
-  $("list").innerHTML = rows.map(r => {
+  const notice = visibleDims().length ? "" : `<div class="notice">${LOCK}<span>${unlockLink(S.user ? "Answer a few profile questions" : "Sign in and answer a few questions")} to see who goes to each place. You see the traits you share.</span></div>`;
+  $("list").innerHTML = notice + rows.map(r => {
     const open = S.open.has(r.place_id), st = r.match_status;
     const fig = st === "none" ? `<div class="big">${r.ratings}</div><div class="cap">ratings</div>`
       : st === "insufficient" ? `<div class="big">–</div><div class="cap">not enough ratings yet</div>`
@@ -595,9 +635,7 @@ function renderList(){
         <div class="fig">${fig}</div>
       </div>
       ${S.source === "live" ? rateRowHtml(r) : ""}
-      ${canSee(S.focus)
-        ? `<div class="strip"><span class="strip-label">${DIMS[S.focus].label}</span>${compBar(r.place_id, S.focus, r.ratings)}</div>`
-        : `<p class="locked-note">${LOCK}<span>${unlockLink(S.user ? "Answer a few profile questions" : "Sign in and answer a few questions")} to see who goes here. You see the traits you share.</span></p>`}
+      ${canSee(S.focus) ? `<div class="strip"><span class="strip-label">${DIMS[S.focus].label}</span>${compBar(r.place_id, S.focus, r.ratings)}</div>` : ""}
       ${open ? `<div class="detail">${chartHtml(r.place_id)}${visibleDims().filter(d => d !== S.focus).map(d => `<div class="strip"><span class="strip-label">${DIMS[d].label}</span>${compBar(r.place_id, d, r.ratings)}</div>`).join("")}
         ${lockedSummary()}
         ${canSee("school") ? collegesHtml(r.place_id) : ""}
@@ -608,7 +646,7 @@ function renderList(){
             ${(x.items || []).length ? `<div class="post-dishes">${x.items.map(it => `<span>${esc(it.name)} ★${+it.stars}</span>`).join("")}</div>` : ""}
             ${(x.photos || []).length ? `<div class="post-photos">${x.photos.filter(p => /^[0-9a-f-]{36}\.jpg$/.test(p)).map(p => `<a href="${photoUrl(p)}" target="_blank" rel="noopener"><img src="${photoUrl(p)}" alt="Photo from a rating" loading="lazy"></a>`).join("")}</div>` : ""}
           </div>`).join("")}</div>` : ""}</div>` : ""}
-      <div class="card-foot"><button type="button" class="btn ghost" data-open="${esc(r.place_id)}" aria-expanded="${open}">${open ? "Hide full crowd" : "See full crowd →"}</button>
+      <div class="card-foot"><button type="button" class="btn ghost" data-open="${esc(r.place_id)}" aria-expanded="${open}">${open ? "Hide details" : "See details →"}</button>
         ${S.source === "live" ? `<button type="button" class="btn" data-rate="${esc(r.place_id)}">Add note, dishes or photos</button>` : ""}</div>
     </article>`;
   }).join("");
@@ -617,15 +655,15 @@ function renderList(){
 function renderChrome(){
   for (const t of ["explore","rate","mine","profile","about","signin"]){
     $("view-" + t).hidden = S.tab !== t;
-    const tb = document.querySelector(`[data-tab="${t}"]`); if (tb) tb.setAttribute("aria-selected", S.tab === t);
+    document.querySelectorAll(`[data-tab="${t}"]`).forEach(tb => tb.setAttribute("aria-selected", S.tab === t));
   }
-  $("srcSample").setAttribute("aria-pressed", S.source === "sample");
-  $("srcLive").setAttribute("aria-pressed", S.source === "live");
+  $("hero").hidden = !!S.user || S.tab !== "explore";          // the pitch is for visitors; members go straight to places
   const b = $("banner");
-  b.hidden = S.source !== "sample";
-  b.innerHTML = `<span class="tag mono">Sample data</span><span>Invented places and reviewers, with every filter unlocked so you can try them. On live ratings you see the traits you share.</span> <button type="button" data-src="live">Switch to live ratings</button>`;
+  b.hidden = S.source !== "sample" || S.tab !== "explore";
+  b.innerHTML = `<span class="tag mono">Demo</span><span>Invented places and people, with every filter unlocked so you can try them.</span> <button type="button" data-src="live">Back to real places</button>`;
   $("authBtn").textContent = S.user ? "Sign out" : "Sign in";
   if (S.tab === "signin") renderAuth();
+  renderMineStrip();
 }
 
 /* ---------------- Rate ---------------- */
@@ -928,7 +966,10 @@ document.addEventListener("click", async e => {
   if (t.dataset.mykeep){ S.myConfirm = null; renderMine(); return; }
   if (t.dataset.myremoveYes){ removeMyRating(t.dataset.myremoveYes); return; }
   if (t.dataset.tab || t.dataset.go){
-    S.tab = t.dataset.tab || t.dataset.go; render();
+    S.tab = t.dataset.tab || t.dataset.go;
+    if (t.dataset.authmode) S.authMode = t.dataset.authmode;
+    if (t.dataset.home && S.query){ S.query = ""; $("q").value = ""; S.exploreStale = true; }   // logo = start over
+    render(); window.scrollTo?.(0, 0);
     if (S.tab === "rate") prepareRate();
     if (S.tab === "mine") loadMyList();
     if (S.tab === "explore" && S.exploreStale){ S.exploreStale = false; S.crowd = {}; runSearch(); }   // ratings changed on another page
@@ -966,11 +1007,20 @@ document.addEventListener("click", async e => {
   }
   if (t.dataset.mode){ S.authMode = t.dataset.mode; setAuthMsg(""); renderAuth(); $("email").focus(); return; }
   if (t.dataset.cat){ S.cat = t.dataset.cat; S.note = ""; renderFilters(); runSearch(); return; }
+  if (t.dataset.fopen){ S.openDim = S.openDim === t.dataset.fopen ? null : t.dataset.fopen; renderFilters(); return; }
+  if (t.dataset.ftoggle === "school"){
+    if (!S.school && filterCount() >= MAX_FILTERS){ S.note = `You can combine up to ${MAX_FILTERS} filters. Remove one to add another.`; renderList(); return; }
+    S.school = !S.school; S.note = ""; S.openDim = null;
+    if (S.school && !S.near) S.sort = "match";
+    renderFilters(); runSearch(); return;
+  }
   if (t.dataset.dim){
-    const d = t.dataset.dim, s = S.sel[d], v = t.dataset.val;
-    if (!s.has(v) && !s.size && filterCount() >= MAX_FILTERS){ S.note = `You can use up to ${MAX_FILTERS} crowd traits at once. Remove one to add another.`; renderList(); return; }
+    const d = t.dataset.dim, s = S.sel[d], v = t.dataset.val, hadFilter = filterCount() > 0;
+    if (!s.has(v) && !s.size && filterCount() >= MAX_FILTERS){ S.note = `You can combine up to ${MAX_FILTERS} filters. Remove one to add another.`; renderList(); return; }
     S.note = ""; s.has(v) ? s.delete(v) : s.add(v);
-    if (s.size) S.focus = d; renderFilters(); runSearch(); return;
+    if (s.size) S.focus = d;
+    if (!hadFilter && filterCount() > 0 && !S.near) S.sort = "match";    // first filter: rank by how well places match
+    renderFilters(); runSearch(); return;
   }
   if (t.dataset.open){
     const id = t.dataset.open;
@@ -994,7 +1044,7 @@ document.addEventListener("click", async e => {
   if (t.id === "matchMe"){
     if (!S.profile || !(S.profile.birth_date || S.profile.age_band || S.profile.gender)){
       S.tab = S.user ? "profile" : "signin"; render();
-      if (S.user){ $("pMsg").className = "msg"; $("pMsg").textContent = "Add your age or gender so “Like me” knows what to match."; }
+      if (S.user){ $("pMsg").className = "msg"; $("pMsg").textContent = "Add your birthday or gender so “People like me” knows what to match."; }
       return;
     }
     for (const d of DK) S.sel[d].clear();
@@ -1002,10 +1052,11 @@ document.addEventListener("click", async e => {
     const myAge = ageBandOf(S.profile.birth_date) || S.profile.age_band;
     if (myAge) S.sel.age_band.add(myAge);
     if (S.profile.gender) S.sel.gender.add(S.profile.gender);
-    S.focus = myAge ? "age_band" : "gender"; S.note = "";
+    S.focus = myAge ? "age_band" : "gender"; S.note = ""; S.openDim = null;
+    if (!S.near) S.sort = "match";
     renderFilters(); runSearch(); return;
   }
-  if (t.id === "clear"){ DK.forEach(d => S.sel[d].clear()); S.school = false; S.note = ""; renderFilters(); runSearch(); return; }
+  if (t.id === "clear"){ DK.forEach(d => S.sel[d].clear()); S.school = false; S.note = ""; S.openDim = null; renderFilters(); runSearch(); return; }
   if (t.dataset.college){
     const which = t.dataset.picker || "college", { pre, key } = PICKERS[which];
     S[key] = t.dataset.college === "__typed" ? officialCollege($(pre + "Search").value.trim().slice(0, 160)) : t.dataset.college;
@@ -1033,18 +1084,16 @@ for (const [which, { pre }] of Object.entries(PICKERS)){
     if (e.key === "ArrowUp"){ e.preventDefault(); (b.previousElementSibling?.tagName === "BUTTON" ? b.previousElementSibling : $(pre + "Search")).focus(); }
   });
 }
-$("city").addEventListener("change", e => { S.city = e.target.value; S.near = null; S.open.clear(); renderFilters(); runSearch(); });
-$("nearBtn").addEventListener("click", () => {
-  if (S.near){ S.near = null; S.note = ""; renderFilters(); runSearch(); }
-  else useMyLocation(false);
+const showPlaces = () => { if (S.tab !== "explore"){ S.tab = "explore"; render(); } };
+$("city").addEventListener("change", e => {
+  S.open.clear(); S.note = ""; showPlaces();
+  if (e.target.value === "__near"){ useMyLocation(false); return; }
+  S.city = e.target.value; S.near = null; renderFilters(); runSearch();
 });
+$("searchForm").addEventListener("submit", e => { e.preventDefault(); clearTimeout(qTimer); S.query = $("q").value; showPlaces(); runSearch(); });
 $("focus").addEventListener("change", e => { S.focus = e.target.value; renderList(); });
 $("sort").addEventListener("change", e => { S.sort = e.target.value; S.sorted = false; renderList(); });
 $("mineBody").addEventListener("change", e => { if (e.target.id === "mineSort"){ S.mySort = e.target.value; sortMine(); renderMine(); } });
-$("school").addEventListener("change", e => {
-  if (e.target.checked && filterCount() >= MAX_FILTERS){ e.target.checked = false; S.note = `You can use up to ${MAX_FILTERS} crowd traits at once.`; renderList(); return; }
-  S.school = e.target.checked; S.note = ""; runSearch();
-});
 $("rCity").addEventListener("change", e => { S.rateCity = e.target.value; S.ratePick = null; S.rateResults = []; $("rSearch").value = ""; renderRate(); });
 $("dishRows").addEventListener("input", e => { const i = e.target.dataset.dishName; if (i !== undefined && S.items[+i]) S.items[+i].name = e.target.value; });
 $("photoInput").addEventListener("change", e => {
@@ -1057,7 +1106,7 @@ $("photoInput").addEventListener("change", e => {
 });
 $("npCat").addEventListener("change", () => renderRate());
 $("rSearch").addEventListener("input", () => { clearTimeout(placeTimer); placeTimer = setTimeout(searchRatePlaces, 250); renderRate(); });
-$("q").addEventListener("input", e => { clearTimeout(qTimer); qTimer = setTimeout(() => { S.query = e.target.value; runSearch(); }, 300); });
+$("q").addEventListener("input", e => { clearTimeout(qTimer); qTimer = setTimeout(() => { S.query = e.target.value; showPlaces(); runSearch(); }, 300); });
 $("npCat").innerHTML = CATS.map(c => `<option>${c}</option>`).join("");
 $("kText").textContent = K;
 
@@ -1304,7 +1353,7 @@ sb.auth.onAuthStateChange((event, session) => {
         if (next === "profile" && !S.profile){ $("pMsg").className = "msg ok"; $("pMsg").textContent = "Welcome to Sayso! Add whatever you're comfortable sharing, then save. You'll see crowd data for the traits you share."; }
       }
       S.crowd = {}; S.mine = {}; S.cardMsg = {}; S.myList = null; S.myConfirm = null;
-      if (S.tab === "mine") loadMyList();
+      loadMyList();
       if (S.source === "live" && S.city) runSearch();   // crowd visibility and your own ratings follow the account
       render();
     });
