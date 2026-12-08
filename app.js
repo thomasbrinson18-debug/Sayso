@@ -602,9 +602,12 @@ function crowdPill(r){
 }
 // Who goes there, at a glance: the biggest group for every trait you can see (or the group you filtered by)
 const PLURAL = { Woman: "Women", Man: "Men" };
+// College chips read better with the short name (LSU), which needs the college list: fetch it once, then redraw
+let collegeAsked = false;
+function wantColleges(){ if (collegeData || collegeAsked) return; collegeAsked = true; loadColleges().then(renderList).catch(() => {}); }
 function statChip(kind, label, share, on, none){
   const pct = share == null ? null : Math.round(share * 100);
-  return `<span class="stat${on ? " on" : ""}"><small>${esc(kind)}</small><b>${esc(label)}</b>${pct == null ? (none ? `<em>${esc(none)}</em>` : "") : `<em>~${pct}%</em><i style="width:${Math.min(100, pct)}%"></i>`}</span>`;
+  return `<span class="stat${on ? " on" : ""}"><small>${esc(kind)}</small><b title="${esc(label)}">${esc(label)}</b>${pct == null ? (none ? `<em>${esc(none)}</em>` : "") : `<em>~${pct}%</em><i style="width:${Math.min(100, pct)}%"></i>`}</span>`;
 }
 function glanceHtml(r){
   if (!visibleDims().length && !canSee("school")) return "";
@@ -627,6 +630,7 @@ function glanceHtml(r){
   }
   if (canSee("school")){
     const cols = c.dims?.college || [], mine = mySchools();
+    if (cols.length) wantColleges();
     if (S.school && mine.length){
       const hit = cols.filter(x => mine.some(m => norm(m) === norm(x.label)));
       chips.push(statChip("College", mine.map(shortCollege).join(" or "), hit.length ? hit.reduce((s, x) => s + +x.share, 0) : null, true, "too few to show"));
