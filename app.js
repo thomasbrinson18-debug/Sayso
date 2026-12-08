@@ -268,7 +268,7 @@ const S = {
   college: "", grad: "", // profile form: picked college and grad school names
   authMode: "signin", afterAuth: null, // sign-in page: "signin" | "signup" | "reset"
   focus: "age_band", sort: "match", open: new Set(), query: "", near: null, // near = {lat,lng} when Near me is on
-  rows: [], crowd: {}, posts: {}, dishes: {}, charts: {}, mine: {}, cardMsg: {}, sorted: false, // mine = your own stars by place loading: false, error: "", note: "",
+  rows: [], crowd: {}, posts: {}, dishes: {}, charts: {}, mine: {}, cardMsg: {}, sorted: false, myList: null, mySort: "new", myConfirm: null, myLoading: false, myError: "", exploreStale: false, // mine = your own stars by place loading: false, error: "", note: "",
   items: [], photos: [], removedPhotos: [], // rating form: dishes [{name,stars}], photos [{path}|{file,url}]
   user: null, profile: null, stars: 0,
   rateCities: [], rateCity: null, rateResults: [], ratePick: null, // ratePick: {id,name,category,neighborhood} or "new"
@@ -412,28 +412,116 @@ function rateRowHtml(r){
 async function quickRate(placeId, stars){
   if (!S.user){ S.tab = "signin"; S.authMode = "signin"; render(); setAuthMsg("Sign in to save your rating."); return; }
   const row = S.rows.find(x => x.place_id === placeId), prev = S.mine[placeId] ?? null;
+  const item = S.myList?.find(x => x.place_id === placeId);
   if (prev === stars) return;
   const before = row ? { ratings: row.ratings, avg_stars: row.avg_stars } : null;
   S.mine[placeId] = stars; S.cardMsg[placeId] = { html: "Saving…" };
+  if (item) item.stars = stars;
   if (row){                                  // show the new numbers right away
     const n = row.ratings || 0, avgNow = +row.avg_stars || 0;
     if (prev == null){ row.ratings = n + 1; row.avg_stars = Math.round((avgNow * n + stars) / (n + 1) * 10) / 10; }
     else if (n > 0) row.avg_stars = Math.round((avgNow * n - prev + stars) / n * 10) / 10;
   }
-  renderList();
+  renderActive();
   const { error } = await sb.from("reviews").upsert({ place_id: placeId, stars }, { onConflict: "place_id,user_id" });
   if (error){
     if (prev == null) delete S.mine[placeId]; else S.mine[placeId] = prev;
+    if (item && prev != null) item.stars = prev;
     if (row && before) Object.assign(row, before);
     S.cardMsg[placeId] = { kind: "err", html: "Couldn't save. Try again." };
-    renderList(); return;
+    renderActive(); return;
   }
+  if (S.tab === "mine") S.exploreStale = true;
   S.cardMsg[placeId] = { kind: "ok", html: profileLine() ? "Saved" : `Saved. <button type="button" class="linkish" data-go="profile">Add your profile</button> so it counts toward crowds.` };
-  renderList();
+  renderActive();
   // a new rating can unlock the crowd (5 ratings) and changes the chart
   try { S.crowd[placeId] = await api.crowd(placeId); } catch {}
   if (S.open.has(placeId)) await loadChart(placeId);
-  renderList();
+  renderActive();
+}
+
+/* ---------------- Your ratings: a private list of everything you've rated ---------------- */
+async function loadMyList(){
+  if (!S.user){ S.myList = null; renderMine(); return; }
+  S.myLoading = true; renderMine();
+  const { data, error } = await sb.from("reviews")
+    .select("place_id,stars,freq,note,items,photos,created_at,updated_at,places(name,category,city,neighborhood)")
+    .eq("user_id", S.user.id).order("updated_at", { ascending: false }).limit(1000);
+  S.myLoading = false;
+  if (error){ S.myError = "Couldn't load your ratings. Check your connection and try again."; S.myList = S.myList || []; renderMine(); return; }
+  S.myError = "";
+  S.myList = (data || []).map(r => ({
+    place_id: r.place_id, stars: +r.stars, freq: r.freq, note: r.note || "", items: r.items || [], photos: r.photos || [], when: r.updated_at || r.created_at || "",
+    name: r.places?.name || "A place that was removed", category: r.places?.category || "", city: r.places?.city || "", neighborhood: r.places?.neighborhood || "",
+  }));
+  S.myList.forEach(x => { S.mine[x.place_id] = x.stars; });
+  sortMine(); renderMine();
+}
+function sortMine(){
+  const byName = (x, y) => x.name.localeCompare(y.name);
+  const by = { new: (x, y) => y.when.localeCompare(x.when), high: (x, y) => y.stars - x.stars || byName(x, y), low: (x, y) => x.stars - y.stars || byName(x, y), name: byName }[S.mySort];
+  S.myList?.sort(by);
+}
+function renderMine(){
+  const box = $("mineBody");
+  if (!S.user){
+    box.innerHTML = `<div class="empty"><h3>Sign in to see your ratings</h3><p>Your ratings are private. Only you can see this list.</p><button type="button" class="btn primary" data-go="signin">Sign in →</button></div>`;
+    return;
+  }
+  if (S.myList == null){ box.innerHTML = `<div class="empty"><p>Loading your ratings…</p></div>`; return; }
+  const list = S.myList, n = list.length;
+  if (!n){
+    box.innerHTML = S.myError ? `<div class="empty"><h3>Something went wrong</h3><p>${esc(S.myError)}</p></div>`
+      : `<div class="empty"><h3>No ratings yet</h3><p>Tap a star on any place in Explore and it will show up here.</p><button type="button" class="btn primary" data-go="explore">Explore places →</button></div>`;
+    return;
+  }
+  const mean = list.reduce((s, x) => s + x.stars, 0) / n;
+  const dist = list.reduce((d, x) => (d[x.stars] = (d[x.stars] || 0) + 1, d), {});
+  const cats = Object.entries(list.reduce((d, x) => { const c = x.category || "Other"; d[c] = (d[c] || 0) + 1; return d; }, {})).sort((x, y) => y[1] - x[1]);
+  const sorts = [["new", "Newest first"], ["high", "Highest rated"], ["low", "Lowest rated"], ["name", "Name"]];
+  const head = `<div class="form">
+      <div><h2>Your ratings</h2><p class="who">Only you can see this list.</p></div>
+      <div class="mine-stats">
+        <div><div class="mine-big">${n}</div><div class="mono mine-cap">place${n === 1 ? "" : "s"} rated</div></div>
+        <div class="hist-block"><div class="hist-head"><b>Your stars</b><span>★ ${mean.toFixed(1)} average</span></div>${histBars(dist, "", v => `${v} rating${v === 1 ? "" : "s"}`)}</div>
+      </div>
+      <div class="chips">${cats.map(([c, k]) => `<span class="tagchip">${esc(c)} · ${k}</span>`).join("")}</div>
+      <div class="controls"><label for="mineSort">Sort<select id="mineSort">${sorts.map(([v, l]) => `<option value="${v}"${v === S.mySort ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>
+      ${S.myError ? `<p class="msg err">${esc(S.myError)}</p>` : ""}
+    </div>`;
+  const cards = list.map(x => {
+    const when = x.when ? new Date(x.when).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+    const where = [x.category, x.neighborhood, x.city].filter(Boolean).join(" · ");
+    const confirm = S.myConfirm === x.place_id;
+    return `<article class="card">
+      <div class="card-head">
+        <div style="min-width:0"><h3>${esc(x.name)}</h3><div class="meta">${esc(where)}</div></div>
+        <div class="mono mine-date">${esc(when)}</div>
+      </div>
+      ${rateRowHtml(x)}
+      ${x.note ? `<p class="mine-note">${esc(x.note)}</p>` : ""}
+      ${x.items.length ? `<div class="post-dishes">${x.items.map(it => `<span>${esc(it.name)} ★${+it.stars}</span>`).join("")}</div>` : ""}
+      ${x.photos.length ? `<div class="post-photos">${x.photos.filter(p => /^[0-9a-f-]{36}\.jpg$/.test(p)).map(p => `<a href="${photoUrl(p)}" target="_blank" rel="noopener"><img src="${photoUrl(p)}" alt="Your photo" loading="lazy"></a>`).join("")}</div>` : ""}
+      <div class="card-foot">${confirm
+        ? `<span class="rate-msg">Remove your rating${x.note || x.items.length || x.photos.length ? ", note, dishes and photos" : ""} for this place?</span>
+           <span><button type="button" class="btn danger-btn" data-myremove-yes="${esc(x.place_id)}">Yes, remove</button> <button type="button" class="btn ghost" data-mykeep="1">Keep it</button></span>`
+        : `<button type="button" class="btn ghost" data-myedit="${esc(x.place_id)}">Add note, dishes or photos →</button>
+           <button type="button" class="btn ghost" data-myremove="${esc(x.place_id)}">Remove</button>`}</div>
+    </article>`;
+  }).join("");
+  box.innerHTML = head + `<div class="list">${cards}</div>`;
+}
+async function removeMyRating(placeId){
+  const item = S.myList?.find(x => x.place_id === placeId);
+  if (!item || !S.user) return;
+  S.cardMsg[placeId] = { html: "Removing…" }; renderMine();
+  const { error } = await sb.from("reviews").delete().eq("place_id", placeId).eq("user_id", S.user.id);
+  S.myConfirm = null;
+  if (error){ S.cardMsg[placeId] = { kind: "err", html: "Couldn't remove it. Try again." }; renderMine(); return; }
+  if (item.photos.length) sb.storage.from("review-photos").remove(item.photos).catch(() => {});   // delete its photos too
+  S.myList = S.myList.filter(x => x.place_id !== placeId);
+  delete S.mine[placeId]; delete S.cardMsg[placeId]; S.exploreStale = true;
+  renderMine();
 }
 
 /* ---------------- Rating chart: how ratings spread from ½ to 5 stars ---------------- */
@@ -527,7 +615,7 @@ function renderList(){
 }
 
 function renderChrome(){
-  for (const t of ["explore","rate","profile","about","signin"]){
+  for (const t of ["explore","rate","mine","profile","about","signin"]){
     $("view-" + t).hidden = S.tab !== t;
     const tb = document.querySelector(`[data-tab="${t}"]`); if (tb) tb.setAttribute("aria-selected", S.tab === t);
   }
@@ -822,16 +910,28 @@ function render(){
   if (S.tab === "explore"){ renderFilters(); renderList(); }
   if (S.tab === "rate") renderRate();
   if (S.tab === "profile") renderProfile();
+  if (S.tab === "mine") renderMine();
 }
+const renderActive = () => { if (S.tab === "mine") renderMine(); else renderList(); };
 async function refreshExplore(){ S.crowd = {}; S.posts = {}; S.dishes = {}; await loadCities(); renderFilters(); await runSearch(); }
 
 document.addEventListener("click", async e => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.qstar){ quickRate(t.dataset.place, starFromClick(e, t, S.mine[t.dataset.place] || 0)); return; }
   if (t.dataset.fstar){ S.stars = starFromClick(e, t, S.stars); renderRate(); return; }
+  if (t.dataset.myedit){
+    const it = S.myList?.find(x => x.place_id === t.dataset.myedit);
+    if (it){ S.tab = "rate"; S.rateCity = it.city; S.ratePick = { id: it.place_id, name: it.name, category: it.category, neighborhood: it.neighborhood }; render(); prepareRate(); loadMyReview(it.place_id); }
+    return;
+  }
+  if (t.dataset.myremove){ S.myConfirm = t.dataset.myremove; renderMine(); return; }
+  if (t.dataset.mykeep){ S.myConfirm = null; renderMine(); return; }
+  if (t.dataset.myremoveYes){ removeMyRating(t.dataset.myremoveYes); return; }
   if (t.dataset.tab || t.dataset.go){
     S.tab = t.dataset.tab || t.dataset.go; render();
     if (S.tab === "rate") prepareRate();
+    if (S.tab === "mine") loadMyList();
+    if (S.tab === "explore" && S.exploreStale){ S.exploreStale = false; S.crowd = {}; runSearch(); }   // ratings changed on another page
     return;
   }
   if (t.dataset.pick){
@@ -940,6 +1040,7 @@ $("nearBtn").addEventListener("click", () => {
 });
 $("focus").addEventListener("change", e => { S.focus = e.target.value; renderList(); });
 $("sort").addEventListener("change", e => { S.sort = e.target.value; S.sorted = false; renderList(); });
+$("mineBody").addEventListener("change", e => { if (e.target.id === "mineSort"){ S.mySort = e.target.value; sortMine(); renderMine(); } });
 $("school").addEventListener("change", e => {
   if (e.target.checked && filterCount() >= MAX_FILTERS){ e.target.checked = false; S.note = `You can use up to ${MAX_FILTERS} crowd traits at once.`; renderList(); return; }
   S.school = e.target.checked; S.note = ""; runSearch();
@@ -1202,7 +1303,8 @@ sb.auth.onAuthStateChange((event, session) => {
         S.tab = next; S.afterAuth = null; S.authMode = "signin";
         if (next === "profile" && !S.profile){ $("pMsg").className = "msg ok"; $("pMsg").textContent = "Welcome to Sayso! Add whatever you're comfortable sharing, then save. You'll see crowd data for the traits you share."; }
       }
-      S.crowd = {}; S.mine = {}; S.cardMsg = {};
+      S.crowd = {}; S.mine = {}; S.cardMsg = {}; S.myList = null; S.myConfirm = null;
+      if (S.tab === "mine") loadMyList();
       if (S.source === "live" && S.city) runSearch();   // crowd visibility and your own ratings follow the account
       render();
     });

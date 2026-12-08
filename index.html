@@ -152,7 +152,14 @@ img{max-width:100%}
 .panel{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:start}
 @media (max-width:860px){.panel{grid-template-columns:minmax(0,1fr)}}
 /* Your profile: one centered column (card, then how answers are used, then delete) */
-#view-profile{grid-template-columns:minmax(0,760px);justify-content:center;gap:24px}
+#view-profile,#view-mine{grid-template-columns:minmax(0,760px);justify-content:center;gap:24px}
+#mineBody{display:flex;flex-direction:column;gap:16px;min-width:0}
+.mine-stats{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 32px}
+.mine-big{font-family:var(--f-display);font-weight:800;font-size:44px;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.mine-cap{color:var(--muted);margin-top:6px}
+.mine-date{color:var(--muted);flex:none;padding-top:2px}
+.mine-note{margin:0;padding:10px 14px;background:var(--secondary);border-radius:12px;font-size:14px;overflow-wrap:anywhere}
+.tagchip{border:1px solid var(--border);padding:4px 9px;font-family:var(--f-mono);font-size:11px;text-transform:uppercase;letter-spacing:.1em}
 #view-profile .aside{padding:4px 24px}
 .form{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:22px;display:flex;flex-direction:column;gap:18px}
 .form h2{font-size:28px}
@@ -307,6 +314,7 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
     <nav class="tabs" role="tablist" aria-label="Sections">
       <button type="button" role="tab" id="tabExplore" data-tab="explore" aria-selected="true">Explore</button>
       <button type="button" role="tab" id="tabRate" data-tab="rate" aria-selected="false">Rate a place</button>
+      <button type="button" role="tab" id="tabMine" data-tab="mine" aria-selected="false">Your ratings</button>
       <button type="button" role="tab" id="tabProfile" data-tab="profile" aria-selected="false">Your profile</button>
       <button type="button" role="tab" id="tabAbout" data-tab="about" aria-selected="false">About</button>
     </nav>
@@ -404,6 +412,10 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
         <li>Rating the same place again replaces your earlier rating.</li>
       </ul>
     </div>
+  </section>
+
+  <section id="view-mine" class="panel" hidden>
+    <div id="mineBody"></div>
   </section>
 
   <section id="view-profile" class="panel" hidden>
@@ -558,6 +570,6 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-12-08.3"></script>
+<script src="app.js?v=2026-12-08.4"></script>
 </body>
 </html>
