@@ -34,7 +34,7 @@
   <h2>What we collect</h2>
   <div class="table"><table>
     <tr><th>What</th><th>Examples</th><th>Why</th></tr>
-    <tr><td>Account</td><td>Email address and a password (stored only as a secure hash). If you use Google, your Google email and name.</td><td>To sign you in and keep one rating per person per place.</td></tr>
+    <tr><td>Account</td><td>Your mobile number, or an email address and a password (stored only as a secure hash). Your number is used only to text you a sign-in code.</td><td>To sign you in and keep one rating per person per place.</td></tr>
     <tr><td>Profile answers (optional)</td><td>Birthday (used only to work out your age range), gender, education, college and grad school, where you live now and where you were born.</td><td>To build anonymous crowd totals, like "about 60% of raters here are 25–34".</td></tr>
     <tr><td>Ratings</td><td>Stars, how often you go, an optional note, dishes you ordered with their stars, and up to 4 photos.</td><td>To show ratings, top dishes and recent posts for each place.</td></tr>
     <tr><td>Location (only if you allow it)</td><td>Your approximate location, rounded to about 100 meters, when you use Near me.</td><td>To list the places closest to you. It is used for that search only and is never saved to your account.</td></tr>
@@ -57,7 +57,7 @@
   <ul>
     <li><b>Supabase</b>: database, sign-in and photo storage (servers in the United States).</li>
     <li><b>GitHub Pages</b>: hosts the website itself.</li>
-    <li><b>Google</b>: only if you choose "Continue with Google".</li>
+    <li><b>[TEXT MESSAGE PROVIDER, e.g. Twilio]</b>: texts you the sign-in code when you sign in with your mobile number.</li>
     <li><b>[EMAIL PROVIDER, e.g. Resend]</b>: sends sign-in, confirmation and password-reset emails.</li>
     <li><b>College logos</b> are stored on saysoplaces.com (from Wikimedia Commons and schools' own websites). For schools without one, your browser loads a small icon from DuckDuckGo's icon service, which sees that an icon was requested, not who you are on Sayso.</li>
   </ul>

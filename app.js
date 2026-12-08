@@ -267,7 +267,7 @@ const S = {
   tab: "explore", source: "sample", sourceChosen: false,
   cities: [], city: null, cat: "All", sel: Object.fromEntries(DK.map(d => [d, new Set()])), school: false,
   college: "", grad: "", // profile form: picked college and grad school names
-  authMode: "signin", afterAuth: null, // sign-in page: "signin" | "signup" | "reset"
+  authMode: "signin", afterAuth: null, authWay: null, phoneStep: "number", phone: "", // sign-in page: "signin" | "signup" | "reset"
   sort: "match", open: new Set(), alum: new Set(), query: "", near: null, // near = {lat,lng} when Near me is on
   rows: [], crowd: {}, posts: {}, dishes: {}, charts: {}, mine: {}, cardMsg: {}, sorted: false, openDim: null, myList: null, mySort: "new", myConfirm: null, myLoading: false, myError: "", exploreStale: false, // mine = your own stars by place loading: false, error: "", note: "",
   items: [], photos: [], removedPhotos: [], // rating form: dishes [{name,stars}], photos [{path}|{file,url}]
@@ -996,7 +996,7 @@ function renderProfile(){
   if (!S.user){ $("pMsg").className = "msg"; $("pMsg").innerHTML = `Sign in to save your profile. <button type="button" class="btn ghost" data-go="signin" style="padding:0">Sign in →</button>`; }
   $("deleteBox").hidden = !S.user;
   $("pWho").hidden = !S.user;
-  if (S.user) $("pWho").textContent = `Signed in as ${S.user.email || "you"}${S.user.app_metadata?.provider === "google" ? " with Google" : ""}`;
+  if (S.user) $("pWho").textContent = S.user.email ? `Signed in as ${S.user.email}` : S.user.phone ? `Signed in with the mobile number ending in ${String(S.user.phone).slice(-4)}` : "Signed in";
 }
 async function loadProfile(){
   if (!S.user){ S.profile = null; fillProfileForm(); return; }
@@ -1064,7 +1064,7 @@ document.addEventListener("click", async e => {
     return;
   }
   if (t.id === "authBtn"){
-    if (S.user){ await sb.auth.signOut(); } else { S.tab = "signin"; S.authMode = "signin"; render(); $("email").focus(); }
+    if (S.user){ await sb.auth.signOut(); } else { S.tab = "signin"; S.authMode = "signin"; render(); focusAuth(); }
     return;
   }
   if (t.dataset.mode){ S.authMode = t.dataset.mode; setAuthMsg(""); renderAuth(); $("email").focus(); return; }
@@ -1177,13 +1177,21 @@ $("kText").textContent = K;
 /* ---------------- Accounts: email + password, Google, reset ---------------- */
 const HERE = () => location.origin + location.pathname;
 const MIN_PW = 8;
-let authSettings = null;     // what's switched on in Supabase (Google, email confirmation)
+let authSettings = null;     // what's switched on in Supabase (phone sign-in, email confirmation)
 fetch(`${SB_URL}/auth/v1/settings`, { headers: { apikey: SB_KEY } }).then(r => r.ok ? r.json() : null)
   .then(s => { authSettings = s; renderAuth(); }).catch(() => {});
-function setAuthMsg(text, kind = ""){ const m = $("sMsg"); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = text; }
+function setAuthMsg(text, kind = ""){ for (const id of ["sMsg", "phMsg"]){ const m = $(id); m.className = "msg" + (kind ? " " + kind : ""); m.textContent = text; } }
 function renderAuth(){
-  const m = S.authMode;
-  $("signinForm").hidden = m === "reset"; $("resetForm").hidden = m !== "reset";
+  const m = S.authMode, way = authWay(), code = S.phoneStep === "code";
+  $("phoneForm").hidden = m === "reset" || way !== "phone";
+  $("signinForm").hidden = m === "reset" || way !== "email";
+  $("resetForm").hidden = m !== "reset";
+  // phone: step 1 asks for the number, step 2 for the texted code
+  $("phStepNumber").hidden = code; $("phStepCode").hidden = !code; $("phFine").hidden = code;
+  $("phSubmit").textContent = code ? "Verify →" : "Text me a code →";
+  $("phResend").hidden = !code; $("phChange").hidden = !code;
+  $("phSentTo").textContent = code ? `Enter the 6-digit code we texted to ${prettyPhone(S.phone)}.` : "";
+  $("usePhone").hidden = !phoneOn();
   $("modeSignin").setAttribute("aria-selected", String(m === "signin"));
   $("modeSignup").setAttribute("aria-selected", String(m === "signup"));
   $("authTitle").textContent = m === "signup" ? "Create your account" : "Sign in";
@@ -1191,11 +1199,13 @@ function renderAuth(){
   $("pwHint").hidden = m !== "signup";
   $("sSubmit").textContent = m === "signup" ? "Create account →" : "Sign in →";
   $("forgotBtn").hidden = m === "signup";
-  // hide the Google button until it's switched on in Supabase
-  $("googleWrap").hidden = !authSettings?.external?.google;
 }
 function friendlyAuthError(err){
   const t = String(err?.message || err || "");
+  if (/token has expired|otp.*(expired|invalid)|invalid.*(otp|token)/i.test(t)) return "That code didn't work or has expired. Check it, or send a new one.";
+  if (/security purposes|only request this after/i.test(t)) return "You just asked for a code. Wait a minute, then try again.";
+  if (/invalid.*phone|phone.*(invalid|format)/i.test(t)) return "That doesn't look like a mobile number we can text. Check it and try again.";
+  if (/phone (logins|signups|provider)|unsupported phone|sms provider|error sending/i.test(t)) return "We couldn't send a text right now. Try again in a minute, or use email instead.";
   if (/invalid login credentials/i.test(t)) return "That email and password don't match. Try again, or use “Forgot password?”.";
   if (/email not confirmed/i.test(t)) return "Confirm your email first: check your inbox for the link we sent.";
   if (/already registered|already been registered/i.test(t)) return "There's already an account with that email. Sign in instead.";
@@ -1204,6 +1214,50 @@ function friendlyAuthError(err){
   return t || "Something went wrong. Check your connection and try again.";
 }
 const validEmail = s => /^\S+@\S+\.\S+$/.test(s);
+
+/* ---------------- Phone sign-in ----------------
+   Mobile number -> texted 6-digit code -> signed in. A new number creates the account, so there is no separate sign-up,
+   no password and no username. Shown only once phone sign-in is switched on in Supabase; email stays as the backup. */
+const phoneOn = () => !!authSettings?.external?.phone;
+const authWay = () => (S.authWay === "email" || !phoneOn()) ? "email" : "phone";
+function focusAuth(){ (authWay() === "phone" ? $(S.phoneStep === "code" ? "phCode" : "phone") : $("email")).focus(); }
+// US mobile numbers, typed any way people type them -> +1XXXXXXXXXX ("" when it isn't a real US number)
+function usPhone(raw){
+  const d = String(raw || "").replace(/\D/g, "");
+  const ten = d.length === 11 && d[0] === "1" ? d.slice(1) : d;
+  return /^[2-9]\d{2}[2-9]\d{6}$/.test(ten) ? "+1" + ten : "";
+}
+const prettyPhone = p => { const d = String(p || "").replace(/\D/g, "").slice(-10); return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`; };
+let phoneBusy = false;
+async function sendPhoneCode(){
+  const again = S.phoneStep === "code";
+  const phone = again ? S.phone : usPhone($("phone").value);
+  if (!phone){ setAuthMsg("Enter your 10-digit US mobile number.", "err"); $("phone").focus(); return; }
+  if (phoneBusy) return;
+  phoneBusy = true; $("phSubmit").disabled = true; setAuthMsg("Texting your code…");
+  const { error } = await sb.auth.signInWithOtp({ phone });
+  phoneBusy = false; $("phSubmit").disabled = false;
+  if (error){ setAuthMsg(friendlyAuthError(error), "err"); return; }
+  S.phone = phone; S.phoneStep = "code"; $("phCode").value = ""; renderAuth();
+  setAuthMsg(again ? "New code sent." : "Code sent. It can take a few seconds to arrive.", "ok"); $("phCode").focus();
+}
+async function verifyPhoneCode(){
+  const token = $("phCode").value.replace(/\D/g, "");
+  if (token.length !== 6){ setAuthMsg("Enter the 6-digit code from the text.", "err"); $("phCode").focus(); return; }
+  if (phoneBusy) return;
+  phoneBusy = true; $("phSubmit").disabled = true; setAuthMsg("Checking…");
+  const { error } = await sb.auth.verifyOtp({ phone: S.phone, token, type: "sms" });
+  phoneBusy = false; $("phSubmit").disabled = false;
+  if (error){ setAuthMsg(friendlyAuthError(error), "err"); $("phCode").focus(); return; }
+  S.phoneStep = "number"; S.phone = ""; $("phone").value = ""; $("phCode").value = ""; setAuthMsg("");   // signed in: the account listener takes it from here
+}
+$("phoneForm").addEventListener("submit", e => { e.preventDefault(); if (S.phoneStep === "code") verifyPhoneCode(); else sendPhoneCode(); });
+// typing or pasting the sixth digit checks the code straight away
+$("phCode").addEventListener("input", () => { const v = $("phCode").value.replace(/\D/g, "").slice(0, 6); $("phCode").value = v; if (v.length === 6) verifyPhoneCode(); });
+$("phResend").addEventListener("click", sendPhoneCode);
+$("phChange").addEventListener("click", () => { S.phoneStep = "number"; S.phone = ""; setAuthMsg(""); renderAuth(); $("phone").focus(); });
+$("useEmail").addEventListener("click", () => { S.authWay = "email"; setAuthMsg(""); renderAuth(); $("email").focus(); });
+$("usePhone").addEventListener("click", () => { S.authWay = "phone"; setAuthMsg(""); renderAuth(); focusAuth(); });
 
 $("signinForm").addEventListener("submit", async e => {
   e.preventDefault();
@@ -1226,11 +1280,6 @@ $("signinForm").addEventListener("submit", async e => {
     }
   } catch (err){ setAuthMsg(friendlyAuthError(err), "err"); }
   $("sSubmit").disabled = false;
-});
-$("googleBtn").addEventListener("click", async () => {
-  setAuthMsg("Opening Google…");
-  const { error } = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: HERE() } });
-  if (error) setAuthMsg(friendlyAuthError(error), "err");
 });
 $("pwToggle").addEventListener("click", () => {
   const show = $("password").type === "password";
