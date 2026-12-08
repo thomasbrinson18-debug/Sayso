@@ -13,6 +13,7 @@ const DIMS = {
   education: { label: "Education", opts: ["High school","Some college","Bachelor's","Graduate"] },
 };
 const DK = Object.keys(DIMS);
+const FK = ["age_band", "gender"];   // traits you can filter by; education is only a profile question now
 const CATS = ["Bar","Restaurant","Coffee shop","Yoga studio","Gym","Club","Salon","Other"];
 const FREQ = { first: "First visit", few: "A few times", regular: "Regular" };
 const $ = id => document.getElementById(id);
@@ -152,7 +153,7 @@ const api = {
     const rs = SAMPLE.reviews.filter(r => r.place_id === placeId), n = rs.length;
     if (n < K) return { ratings: n, hidden: true };
     const dims = {};
-    for (const d of DK){
+    for (const d of FK){
       const counts = {};
       for (const r of rs){ const v = r[d] ?? "Not shared"; counts[v] = (counts[v] || 0) + 1; }
       const merged = {};
@@ -277,7 +278,7 @@ let searchSeq = 0;
 
 function currentFilters(){
   const f = {};
-  for (const d of DK) if (S.sel[d].size) f[d] = [...S.sel[d]];
+  for (const d of FK) if (S.sel[d].size) f[d] = [...S.sel[d]];
   if (S.school && mySchools().length) f.school = mySchools();   // matches either of your schools
   return f;
 }
@@ -348,7 +349,7 @@ function renderFilters(){
   $("cats").innerHTML = ["All", ...CATS].map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c === S.cat}">${esc(CAT_LABEL[c] || c)}</button>`).join("");
 
   // who goes there: one button per trait; the open one shows its choices underneath
-  for (const d of DK) if (!canSee(d)) S.sel[d].clear();   // a trait you stopped sharing can't stay filtered
+  for (const d of FK) if (!canSee(d)) S.sel[d].clear();   // a trait you stopped sharing can't stay filtered
   const schools = mySchools();
   if (!schools.length) S.school = false;
   if (schools.length && !collegeData) loadColleges().then(renderFilters).catch(() => {});
@@ -360,7 +361,7 @@ function renderFilters(){
   const schoolBtn = schools.length
     ? `<button type="button" class="fbtn${S.school ? " on" : ""}" data-ftoggle="school" aria-pressed="${S.school}">${schools.map(s => logoHtml(collegeByName(s) || { name: s }, 18)).join("")}<span>My school: ${schools.map(s => esc(shortCollege(s))).join(" or ")}</span></button>`
     : `<button type="button" class="fbtn" data-fopen="school" aria-expanded="${S.openDim === "school"}">${LOCK}<span>My school</span></button>`;
-  $("dimBtns").innerHTML = DK.map(dimBtn).join("") + schoolBtn
+  $("dimBtns").innerHTML = FK.map(dimBtn).join("") + schoolBtn
     + `<button type="button" class="fbtn alt" id="matchMe">People like me</button>`
     + (filt ? `<button type="button" class="btn ghost" id="clear">Clear</button>` : "");
   const od = S.openDim, panel = $("dimPanel");
