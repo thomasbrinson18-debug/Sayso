@@ -399,10 +399,6 @@ function renderFilters(){
     : `<p class="locked-note">${LOCK}<span>${unlockLink(S.user ? "Share your " + DIMS[od].label.toLowerCase() : "Sign in and share yours")} to filter by it. You see the traits you share.</span></p>`;
 
   // crowd chart + sort
-  const vis = visibleDims();
-  if (!vis.includes(S.focus)) S.focus = vis[0] || "age_band";
-  $("focus").innerHTML = vis.length ? vis.map(d => `<option value="${d}"${d === S.focus ? " selected" : ""}>${DIMS[d].label}</option>`).join("") : `<option>Nothing shared yet</option>`;
-  $("focus").disabled = !vis.length;
   const before = S.sort;
   if (!S.near && S.sort === "near") S.sort = "count";
   if (!filt && (S.sort === "match" || S.sort === "crowd")) S.sort = S.near && S.source === "live" ? "near" : "count";
@@ -584,6 +580,62 @@ function chartHtml(placeId){
   return `<div class="notes"><span class="strip-label">Ratings</span><div class="hist-row">${everyone}${crowd}</div></div>`;
 }
 
+/* ---------------- Place card pieces ---------------- */
+// Image slot: a letter tile for now (a real photo can replace it later)
+const TILE = { Bar: "t-blue", Restaurant: "t-red", "Coffee shop": "t-yellow", "Yoga studio": "t-green", Gym: "t-navy", Club: "t-blue2", Salon: "t-red2" };
+function tileHtml(r){
+  const letter = (r.name || "?").replace(/^the\s+/i, "").trim().charAt(0).toUpperCase() || "?";
+  return `<span class="ptile ${TILE[r.category] || "t-grey"}" aria-hidden="true">${esc(letter)}</span>`;
+}
+// Rating line: the number, gold stars filled to the average, and how many ratings it rests on
+function scoreHtml(avgStars, n){
+  if (avgStars == null || !n) return `<div class="score none"><span class="starbar" style="--pct:0%" aria-hidden="true">★★★★★</span><span class="score-count">No ratings yet</span></div>`;
+  const v = +avgStars, word = `${n} rating${n === 1 ? "" : "s"}`;
+  return `<div class="score" role="img" aria-label="${v.toFixed(1)} out of 5 stars from ${word}"><span class="score-num">${v.toFixed(1)}</span><span class="starbar" style="--pct:${Math.round(v / 5 * 100)}%">★★★★★</span><span class="score-count">${word}</span></div>`;
+}
+// With a crowd filter on: what your crowd thinks of this place
+function crowdPill(r){
+  const st = r.match_status;
+  if (st === "none" || st === "insufficient") return "";
+  if (st === "ok") return `<div class="crowd-pill ok"><b>★ ${(+r.crowd_avg_stars).toFixed(1)}</b> from your crowd · ~${Math.round((r.match_share || 0) * 100)}% of raters</div>`;
+  return `<div class="crowd-pill">${st === "few" ? `Fewer than ${K} raters from your crowd` : "Nobody from your crowd has rated this yet"}</div>`;
+}
+// Who goes there, at a glance: the biggest group for every trait you can see (or the group you filtered by)
+const PLURAL = { Woman: "Women", Man: "Men" };
+function statChip(kind, label, share, on, none){
+  const pct = share == null ? null : Math.round(share * 100);
+  return `<span class="stat${on ? " on" : ""}"><small>${esc(kind)}</small><b>${esc(label)}</b>${pct == null ? (none ? `<em>${esc(none)}</em>` : "") : `<em>~${pct}%</em><i style="width:${Math.min(100, pct)}%"></i>`}</span>`;
+}
+function glanceHtml(r){
+  if (!visibleDims().length && !canSee("school")) return "";
+  if (!r.ratings) return "";
+  if (r.ratings < K) return `<p class="glance-note">Needs ${K} ratings to show who goes there. It has ${r.ratings}.</p>`;
+  const c = S.crowd[r.place_id];
+  if (!c) return `<p class="glance-note">Loading who goes there…</p>`;
+  if (c.hidden) return `<p class="glance-note">Needs ${K} ratings to show who goes there.</p>`;
+  const chips = [];
+  for (const d of visibleDims()){
+    const parts = (c.dims?.[d] || []).filter(p => p.label !== "Smaller groups" && p.label !== "Not shared");
+    const sel = S.sel[d];
+    if (sel.size){
+      const hit = parts.filter(p => sel.has(p.label));
+      chips.push(statChip(DIMS[d].label, [...sel].map(v => PLURAL[v] || v).join(", "), hit.length ? hit.reduce((s, p) => s + +p.share, 0) : null, true, "too few to show"));
+    } else {
+      const top = [...parts].sort((x, y) => y.share - x.share)[0];
+      chips.push(top ? statChip(DIMS[d].label, PLURAL[top.label] || top.label, +top.share, false) : statChip(DIMS[d].label, "Mixed", null, false));
+    }
+  }
+  if (canSee("school")){
+    const cols = c.dims?.college || [], mine = mySchools();
+    if (S.school && mine.length){
+      const hit = cols.filter(x => mine.some(m => norm(m) === norm(x.label)));
+      chips.push(statChip("College", mine.map(shortCollege).join(" or "), hit.length ? hit.reduce((s, x) => s + +x.share, 0) : null, true, "too few to show"));
+    } else if (cols.length) chips.push(statChip("College", shortCollege(cols[0].label), +cols[0].share, false));
+  }
+  if (!chips.length) return "";
+  return `<div class="glance"><span class="strip-label">Who goes there</span><div class="glance-chips">${chips.join("")}</div></div>`;
+}
+
 function renderList(){
   const filt = filterCount() > 0;
   const catWord = S.cat === "All" ? "places" : (S.cat === "Coffee shop" ? "coffee shops" : S.cat.toLowerCase() + "s");
@@ -621,22 +673,22 @@ function renderList(){
 
   const notice = visibleDims().length ? "" : `<div class="notice">${LOCK}<span>${unlockLink(S.user ? "Answer a few profile questions" : "Sign in and answer a few questions")} to see who goes to each place. You see the traits you share.</span></div>`;
   $("list").innerHTML = notice + rows.map(r => {
-    const open = S.open.has(r.place_id), st = r.match_status;
-    const fig = st === "none" ? `<div class="big">${r.ratings}</div><div class="cap">ratings</div>`
-      : st === "insufficient" ? `<div class="big">–</div><div class="cap">not enough ratings yet</div>`
-      : st === "few" ? `<div class="big">&lt;${K}</div><div class="cap">raters match your crowd</div>`
-      : `<div class="big">${Math.round((r.match_share || 0) * 100)}%</div><div class="cap">of raters match your crowd</div>`;
-    const crowdRt = st === "none" ? "" : `<span class="crowd">Your crowd: ${st === "ok" ? `<span class="st">★ ${(+r.crowd_avg_stars).toFixed(1)}</span> <small>(~${r.match_count})</small>` : `<small>too few to rate</small>`}</span>`;
+    const open = S.open.has(r.place_id);
     const posts = S.posts[r.place_id] || [], dishes = S.dishes[r.place_id] || [];
+    const where = [r.category, r.neighborhood, r.distance_m != null ? fmtDist(r.distance_m) : ""].filter(Boolean).join(" · ");
     return `<article class="card">
       <div class="card-head">
-        <div style="min-width:0"><h3>${esc(r.name)}</h3><div class="meta">${esc(r.category)}${r.neighborhood ? " · " + esc(r.neighborhood) : ""}${r.distance_m != null ? " · " + esc(fmtDist(r.distance_m)) : ""}</div>
-          <div class="ratings"><span>${r.avg_stars != null ? `<span class="st">★ ${(+r.avg_stars).toFixed(1)}</span> <small>(${r.ratings} rating${r.ratings === 1 ? "" : "s"})</small>` : "<small>No ratings yet</small>"}</span>${crowdRt}</div></div>
-        <div class="fig">${fig}</div>
+        ${tileHtml(r)}
+        <div class="card-main">
+          <div class="meta">${esc(where)}</div>
+          <h3>${esc(r.name)}</h3>
+          ${scoreHtml(r.avg_stars, r.ratings)}
+          ${crowdPill(r)}
+        </div>
       </div>
+      ${glanceHtml(r)}
       ${S.source === "live" ? rateRowHtml(r) : ""}
-      ${canSee(S.focus) ? `<div class="strip"><span class="strip-label">${DIMS[S.focus].label}</span>${compBar(r.place_id, S.focus, r.ratings)}</div>` : ""}
-      ${open ? `<div class="detail">${chartHtml(r.place_id)}${visibleDims().filter(d => d !== S.focus).map(d => `<div class="strip"><span class="strip-label">${DIMS[d].label}</span>${compBar(r.place_id, d, r.ratings)}</div>`).join("")}
+      ${open ? `<div class="detail">${chartHtml(r.place_id)}${visibleDims().map(d => `<div class="strip"><span class="strip-label">${DIMS[d].label}</span>${compBar(r.place_id, d, r.ratings)}</div>`).join("")}
         ${lockedSummary()}
         ${canSee("school") ? collegesHtml(r.place_id) : ""}
         ${dishes.length ? `<div class="notes"><span class="strip-label">Top dishes</span><ol class="top-dishes">${dishes.map((d, i) => `<li><span class="rk">${i + 1}</span><span><b>${esc(d.dish)}</b> <span class="st">★ ${(+d.avg_stars).toFixed(1)}</span></span><small>${d.orders} order${d.orders === 1 ? "" : "s"}</small></li>`).join("")}</ol></div>` : ""}
@@ -1095,7 +1147,6 @@ $("city").addEventListener("change", e => {
   S.city = e.target.value; S.near = null; renderFilters(); runSearch();
 });
 $("searchForm").addEventListener("submit", e => { e.preventDefault(); clearTimeout(qTimer); S.query = $("q").value; showPlaces(); runSearch(); });
-$("focus").addEventListener("change", e => { S.focus = e.target.value; renderList(); });
 $("sort").addEventListener("change", e => { S.sort = e.target.value; S.sorted = false; renderList(); });
 $("mineBody").addEventListener("change", e => { if (e.target.id === "mineSort"){ S.mySort = e.target.value; sortMine(); renderMine(); } });
 $("rCity").addEventListener("change", e => { S.rateCity = e.target.value; S.ratePick = null; S.rateResults = []; $("rSearch").value = ""; renderRate(); });

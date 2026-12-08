@@ -347,6 +347,33 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 .tile .t-stars{font-weight:600;font-size:14px}
 .tile small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* ===== Place card v2: rating first, crowd at a glance ===== */
+.card-head{justify-content:flex-start;gap:14px}
+.card-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.card-main .meta{order:0;margin-bottom:2px}
+.ptile{flex:none;width:64px;height:64px;display:grid;place-items:center;border:2px solid var(--navy);font-family:var(--f-display);font-weight:800;font-size:28px;line-height:1;color:var(--navy);background:var(--secondary)}
+.t-blue{background:oklch(88% .07 262.9)} .t-red{background:oklch(90% .07 22.4)} .t-yellow{background:oklch(93% .09 85.9)} .t-green{background:oklch(90% .08 161.9)}
+.t-navy{background:var(--navy);color:var(--on-navy)} .t-blue2{background:var(--blue);color:#fff} .t-red2{background:var(--red)} .t-grey{background:var(--secondary)}
+.score{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px}
+.score-num{font-family:var(--f-display);font-weight:800;font-size:26px;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.starbar{font-size:22px;line-height:1;letter-spacing:2px;color:var(--border);background:linear-gradient(90deg,var(--star) var(--pct),var(--border) var(--pct));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.score-count{font-size:13.5px;color:var(--muted)}
+.score.none .score-count{font-style:italic}
+.crowd-pill{align-self:flex-start;margin-top:8px;background:var(--secondary);border-left:4px solid var(--border);padding:5px 10px;font-size:13.5px}
+.crowd-pill.ok{background:var(--green-soft);border-color:var(--green)}
+.glance{display:flex;flex-direction:column;gap:8px}
+.glance-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px}
+.stat{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:1px 8px;border:1px solid var(--border);padding:8px 10px 11px;overflow:hidden;min-width:0}
+.stat small{grid-column:1 / -1;font-family:var(--f-mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.stat b{font-weight:600;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stat em{font-style:normal;font-family:var(--f-mono);font-size:12px;color:var(--muted);white-space:nowrap}
+.stat i{position:absolute;left:0;bottom:0;height:4px;background:var(--navy)}
+.stat.on{border-color:var(--navy);background:var(--green-soft)}
+.stat.on i{background:var(--green)}
+.glance-note{margin:0;font-size:13px;color:var(--muted)}
+.t-stars::first-letter{color:var(--star)}
+@media (max-width:520px){.ptile{width:52px;height:52px;font-size:22px}.score-num{font-size:23px}.starbar{font-size:20px}.glance-chips{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 .bottomnav{display:none}
 @media (max-width:760px){
   .appbar .tabs,.appbar .rate-cta{display:none}
@@ -429,7 +456,6 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
       <div class="fpanel" id="dimPanel" hidden></div>
       <div class="frow fsort">
         <label class="mini" for="sort">Sort<select id="sort"></select></label>
-        <label class="mini" for="focus">Crowd chart<select id="focus"></select></label>
       </div>
     </div>
     <div class="list" id="list"></div>
@@ -643,6 +669,6 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-12-08.8"></script>
+<script src="app.js?v=2026-12-08.9"></script>
 </body>
 </html>
