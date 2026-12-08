@@ -61,7 +61,7 @@ const SAMPLE = (() => {
       }
       const sl = SCHOOLS[city];
       rv.school = r() < .8 ? pick(r, sl, sl.map((s, k) => bias.school === s ? 9 : [5,3,2,2,1][k])) : null;
-      rv.stars = Math.max(1, Math.min(5, Math.round(q - .2 + (r() - .5) * 1.6 + Math.min(fit, 3) * .18)));
+      rv.stars = Math.max(.5, Math.min(5, Math.round((q - .2 + (r() - .5) * 1.6 + Math.min(fit, 3) * .18) * 2) / 2));
       reviews.push(rv);
     }
   });
@@ -165,6 +165,22 @@ const api = {
     dims.college = Object.entries(cc).filter(([, c]) => c >= K).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([label, c]) => ({ label, share: r5(c / n) }));
     return { ratings: n, hidden: false, dims };
   },
+  async chart(placeId, filters){
+    if (S.source === "live"){
+      const { data, error } = await sb.rpc("place_rating_chart", { p_place_id: placeId, p_filters: filters });
+      if (error) throw error;
+      return data;
+    }
+    const rs = SAMPLE.reviews.filter(r => r.place_id === placeId), n = rs.length;
+    const count = list => list.reduce((d, r) => (d[r.stars] = (d[r.stars] || 0) + 1, d), {});
+    const nf = Object.values(filters).filter(v => v.length).length;
+    const ms = nf ? rs.filter(r => sampleMatches(r, filters)) : [];
+    let crowd = null;
+    if (nf && n >= K && ms.length >= K){
+      crowd = { avg: avg(ms), dist: Object.fromEntries(Object.entries(count(ms)).map(([s, c]) => [s, r5(c / ms.length)])) };
+    }
+    return { ratings: n, avg: avg(rs), dist: count(rs), crowd };
+  },
   async posts(placeId){
     if (S.source === "sample") return [];
     const { data, error } = await sb.rpc("place_posts", { p_place_id: placeId, p_limit: 6 });
@@ -252,7 +268,7 @@ const S = {
   college: "", grad: "", // profile form: picked college and grad school names
   authMode: "signin", afterAuth: null, // sign-in page: "signin" | "signup" | "reset"
   focus: "age_band", sort: "match", open: new Set(), query: "", near: null, // near = {lat,lng} when Near me is on
-  rows: [], crowd: {}, posts: {}, dishes: {}, loading: false, error: "", note: "",
+  rows: [], crowd: {}, posts: {}, dishes: {}, charts: {}, mine: {}, cardMsg: {}, sorted: false, // mine = your own stars by place loading: false, error: "", note: "",
   items: [], photos: [], removedPhotos: [], // rating form: dishes [{name,stars}], photos [{path}|{file,url}]
   user: null, profile: null, stars: 0,
   rateCities: [], rateCity: null, rateResults: [], ratePick: null, // ratePick: {id,name,category,neighborhood} or "new"
@@ -275,6 +291,17 @@ async function loadCities(){
     S.city = home || (S.cities.includes("Baton Rouge, LA") ? "Baton Rouge, LA" : S.cities[0] || null);
   }
 }
+// your own ratings for the places on screen (you can only ever read your own)
+async function loadMine(ids){
+  if (S.source !== "live" || !S.user || !ids.length) return;
+  try {
+    const { data } = await sb.from("reviews").select("place_id,stars").eq("user_id", S.user.id).in("place_id", ids);
+    (data || []).forEach(r => { S.mine[r.place_id] = +r.stars; });
+  } catch {}
+}
+async function loadChart(placeId){
+  try { S.charts[placeId] = await api.chart(placeId, currentFilters()); } catch {}
+}
 async function runSearch(){
   const seq = ++searchSeq;
   S.loading = true; S.error = ""; renderList();
@@ -282,11 +309,15 @@ async function runSearch(){
   try {
     const rows = await api.search(S.city, S.cat === "All" ? null : S.cat, currentFilters(), S.query.trim());
     if (seq !== searchSeq) return;
-    S.rows = rows; S.loading = false;
+    S.rows = rows; S.loading = false; S.sorted = false; S.charts = {};
     renderFilters(); renderList();
-    await Promise.all(rows.filter(r => r.ratings >= K && !S.crowd[r.place_id]).map(async r => {
-      try { S.crowd[r.place_id] = await api.crowd(r.place_id); } catch {}
-    }));
+    await Promise.all([
+      ...rows.filter(r => r.ratings >= K && !S.crowd[r.place_id]).map(async r => {
+        try { S.crowd[r.place_id] = await api.crowd(r.place_id); } catch {}
+      }),
+      loadMine(rows.map(r => r.place_id)),
+      ...rows.filter(r => S.open.has(r.place_id)).map(r => loadChart(r.place_id)),
+    ]);
     if (seq === searchSeq) renderList();
   } catch (e){
     if (seq !== searchSeq) return;
@@ -360,12 +391,79 @@ function renderFilters(){
   const nearLabel = $("nearBtn").querySelector("span"); if (nearLabel) nearLabel.textContent = S.near ? " Near me: on" : " Near me";
 }
 
+/* ---------------- Stars: square boxes, left half of a box = half star ---------------- */
+function squareStars(value, attr, extra = ""){
+  return `<span class="qstars" role="group" aria-label="Rating, half stars allowed">${[1, 2, 3, 4, 5].map(i => {
+    const f = value >= i ? 1 : value >= i - .5 ? .5 : 0;
+    return `<button type="button" class="qstar${f ? " lit" : ""}" ${attr}="${i}" ${extra} style="--f:${f}" aria-label="${i} star${i > 1 ? "s" : ""}" aria-pressed="${value === i || value === i - .5}">★</button>`;
+  }).join("")}</span>`;
+}
+function starFromClick(e, btn, current){
+  const i = +(btn.dataset.qstar || btn.dataset.fstar), box = btn.getBoundingClientRect();
+  if (e.detail > 0 && box.width > 0) return (e.clientX - box.left) < box.width / 2 ? i - .5 : i;   // mouse or touch
+  return current === i ? i - .5 : i;                                                             // keyboard: press again for a half
+}
+function rateRowHtml(r){
+  const mine = S.mine[r.place_id] || 0, msg = S.cardMsg[r.place_id];
+  return `<div class="rate-row"><span class="strip-label">Your rating</span>${squareStars(mine, "data-qstar", `data-place="${esc(r.place_id)}"`)}
+    <span class="mine-val">${mine ? mine.toFixed(1) : "Tap to rate · left side of a star = half"}</span>${msg ? `<span class="rate-msg ${msg.kind || ""}">${msg.html}</span>` : ""}</div>`;
+}
+// One tap saves the rating. Notes, dishes and photos stay untouched; they live in the full form.
+async function quickRate(placeId, stars){
+  if (!S.user){ S.tab = "signin"; S.authMode = "signin"; render(); setAuthMsg("Sign in to save your rating."); return; }
+  const row = S.rows.find(x => x.place_id === placeId), prev = S.mine[placeId] ?? null;
+  if (prev === stars) return;
+  const before = row ? { ratings: row.ratings, avg_stars: row.avg_stars } : null;
+  S.mine[placeId] = stars; S.cardMsg[placeId] = { html: "Saving…" };
+  if (row){                                  // show the new numbers right away
+    const n = row.ratings || 0, avgNow = +row.avg_stars || 0;
+    if (prev == null){ row.ratings = n + 1; row.avg_stars = Math.round((avgNow * n + stars) / (n + 1) * 10) / 10; }
+    else if (n > 0) row.avg_stars = Math.round((avgNow * n - prev + stars) / n * 10) / 10;
+  }
+  renderList();
+  const { error } = await sb.from("reviews").upsert({ place_id: placeId, stars }, { onConflict: "place_id,user_id" });
+  if (error){
+    if (prev == null) delete S.mine[placeId]; else S.mine[placeId] = prev;
+    if (row && before) Object.assign(row, before);
+    S.cardMsg[placeId] = { kind: "err", html: "Couldn't save. Try again." };
+    renderList(); return;
+  }
+  S.cardMsg[placeId] = { kind: "ok", html: profileLine() ? "Saved" : `Saved. <button type="button" class="linkish" data-go="profile">Add your profile</button> so it counts toward crowds.` };
+  renderList();
+  // a new rating can unlock the crowd (5 ratings) and changes the chart
+  try { S.crowd[placeId] = await api.crowd(placeId); } catch {}
+  if (S.open.has(placeId)) await loadChart(placeId);
+  renderList();
+}
+
+/* ---------------- Rating chart: how ratings spread from ½ to 5 stars ---------------- */
+const STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+function histBars(dist, cls, describe){
+  const d = {}; for (const [k, v] of Object.entries(dist || {})) d[Number(k)] = +v;
+  const vals = STEPS.map(s => d[s] || 0), max = Math.max(...vals, 1e-9);
+  const label = STEPS.map((s, i) => vals[i] ? `${s} stars: ${describe(vals[i])}` : "").filter(Boolean).join(", ");
+  return `<div class="hist ${cls}" role="img" aria-label="${esc(label)}">${
+    vals.map((v, i) => `<span class="${v ? "" : "zero"}" style="height:${v ? Math.max(8, Math.round(v / max * 100)) : 3}%" title="${STEPS[i]} ★ · ${esc(describe(v))}"></span>`).join("")}</div>
+    <div class="hist-axis"><span>½</span><span>★★★★★</span></div>`;
+}
+function chartHtml(placeId){
+  const c = S.charts[placeId];
+  if (!c || !c.ratings) return "";
+  const n = c.ratings, filt = filterCount() > 0;
+  const everyone = `<div class="hist-block"><div class="hist-head"><b>Everyone</b><span>★ ${(+c.avg).toFixed(1)} · ${n} rating${n === 1 ? "" : "s"}</span></div>${histBars(c.dist, "", v => `${v} rating${v === 1 ? "" : "s"} (${Math.round(v / n * 100)}%)`)}</div>`;
+  const crowd = !filt ? "" : c.crowd
+    ? `<div class="hist-block"><div class="hist-head"><b>Your crowd</b><span>★ ${(+c.crowd.avg).toFixed(1)}</span></div>${histBars(c.crowd.dist, "crowd", v => `about ${Math.round(v * 100)}%`)}</div>`
+    : `<div class="hist-block"><div class="hist-head"><b>Your crowd</b><span>too few ratings to chart</span></div></div>`;
+  return `<div class="notes"><span class="strip-label">Ratings</span><div class="hist-row">${everyone}${crowd}</div></div>`;
+}
+
 function renderList(){
   const filt = filterCount() > 0;
   const catWord = S.cat === "All" ? "places" : (S.cat === "Coffee shop" ? "coffee shops" : S.cat.toLowerCase() + "s");
-  const rows = [...S.rows];
   const key = { near: r => -(r.distance_m ?? 1e12), match: r => filt ? (r.match_share ?? -1) : r.ratings, crowd: r => r.crowd_avg_stars ?? (filt ? -1 : r.avg_stars ?? -1), rating: r => r.avg_stars ?? -1, count: r => r.ratings }[S.sort];
-  rows.sort((a, b) => key(b) - key(a) || b.ratings - a.ratings || a.name.localeCompare(b.name));
+  // sort once per search or sort change, so a card doesn't jump when you rate it
+  if (!S.sorted){ S.rows.sort((a, b) => key(b) - key(a) || b.ratings - a.ratings || a.name.localeCompare(b.name)); S.sorted = true; }
+  const rows = S.rows;
   const word = rows.length === 1 ? catWord.replace(/s$/, "") : catWord;
   $("rTitle").textContent = !S.city ? "Places"
     : S.query.trim() ? `${rows.length}${rows.length === 60 ? "+" : ""} ${rows.length === 1 ? "match" : "matches"} in ${S.city}`
@@ -408,21 +506,22 @@ function renderList(){
           <div class="ratings"><span>${r.avg_stars != null ? `<span class="st">★ ${(+r.avg_stars).toFixed(1)}</span> <small>(${r.ratings} rating${r.ratings === 1 ? "" : "s"})</small>` : "<small>No ratings yet</small>"}</span>${crowdRt}</div></div>
         <div class="fig">${fig}</div>
       </div>
+      ${S.source === "live" ? rateRowHtml(r) : ""}
       ${canSee(S.focus)
         ? `<div class="strip"><span class="strip-label">${DIMS[S.focus].label}</span>${compBar(r.place_id, S.focus, r.ratings)}</div>`
         : `<p class="locked-note">${LOCK}<span>${unlockLink(S.user ? "Answer a few profile questions" : "Sign in and answer a few questions")} to see who goes here. You see the traits you share.</span></p>`}
-      ${open ? `<div class="detail">${visibleDims().filter(d => d !== S.focus).map(d => `<div class="strip"><span class="strip-label">${DIMS[d].label}</span>${compBar(r.place_id, d, r.ratings)}</div>`).join("")}
+      ${open ? `<div class="detail">${chartHtml(r.place_id)}${visibleDims().filter(d => d !== S.focus).map(d => `<div class="strip"><span class="strip-label">${DIMS[d].label}</span>${compBar(r.place_id, d, r.ratings)}</div>`).join("")}
         ${lockedSummary()}
         ${canSee("school") ? collegesHtml(r.place_id) : ""}
         ${dishes.length ? `<div class="notes"><span class="strip-label">Top dishes</span><ol class="top-dishes">${dishes.map((d, i) => `<li><span class="rk">${i + 1}</span><span><b>${esc(d.dish)}</b> <span class="st">★ ${(+d.avg_stars).toFixed(1)}</span></span><small>${d.orders} order${d.orders === 1 ? "" : "s"}</small></li>`).join("")}</ol></div>` : ""}
         ${posts.length ? `<div class="notes"><span class="strip-label">Recent posts</span>${posts.map(x => `<div class="post">
-            <div><span class="nst">★ ${x.stars}</span><small class="meta">${esc(FREQ[x.freq] || "")}${x.posted_on ? " · " + esc(x.posted_on) : ""}</small></div>
+            <div><span class="nst">★ ${+x.stars}</span><small class="meta">${esc(FREQ[x.freq] || "")}${x.posted_on ? " · " + esc(x.posted_on) : ""}</small></div>
             ${x.note ? `<p>${esc(x.note)}</p>` : ""}
             ${(x.items || []).length ? `<div class="post-dishes">${x.items.map(it => `<span>${esc(it.name)} ★${+it.stars}</span>`).join("")}</div>` : ""}
             ${(x.photos || []).length ? `<div class="post-photos">${x.photos.filter(p => /^[0-9a-f-]{36}\.jpg$/.test(p)).map(p => `<a href="${photoUrl(p)}" target="_blank" rel="noopener"><img src="${photoUrl(p)}" alt="Photo from a rating" loading="lazy"></a>`).join("")}</div>` : ""}
           </div>`).join("")}</div>` : ""}</div>` : ""}
       <div class="card-foot"><button type="button" class="btn ghost" data-open="${esc(r.place_id)}" aria-expanded="${open}">${open ? "Hide full crowd" : "See full crowd →"}</button>
-        ${S.source === "live" ? `<button type="button" class="btn" data-rate="${esc(r.place_id)}">Rate this place</button>` : ""}</div>
+        ${S.source === "live" ? `<button type="button" class="btn" data-rate="${esc(r.place_id)}">Add note, dishes or photos</button>` : ""}</div>
     </article>`;
   }).join("");
 }
@@ -474,8 +573,7 @@ function renderPhotos(){
 function resetRateExtras(){
   S.photos.forEach(p => p.url && URL.revokeObjectURL(p.url));
   S.items = []; S.photos = []; S.removedPhotos = []; S.stars = 0;
-  document.querySelectorAll("#stars input").forEach(i => i.checked = false);
-  $("rNote").value = ""; $("rFreq").value = "first"; $("rateMsg").textContent = ""; $("dishList").innerHTML = "";
+  $("rNote").value = ""; $("rFreq").value = ""; $("rateMsg").textContent = ""; $("dishList").innerHTML = "";
 }
 // If you've rated this place before, load that rating so posting again edits it.
 async function loadMyReview(placeId){
@@ -489,8 +587,8 @@ async function loadMyReview(placeId){
   if (!S.user) return;
   const { data } = await sb.from("reviews").select("stars,freq,note,items,photos").eq("place_id", placeId).eq("user_id", S.user.id).maybeSingle();
   if (!data || S.ratePick?.id !== placeId) return;
-  S.stars = data.stars; $("star" + data.stars).checked = true;
-  $("rFreq").value = data.freq; $("rNote").value = data.note || "";
+  S.stars = +data.stars;
+  $("rFreq").value = data.freq || ""; $("rNote").value = data.note || "";
   S.items = (data.items || []).map(i => ({ name: i.name, stars: i.stars }));
   S.photos = (data.photos || []).map(path => ({ path }));
   $("rateMsg").className = "msg"; $("rateMsg").textContent = "You've rated this place before. Posting again updates that rating.";
@@ -516,7 +614,7 @@ function renderRate(){
   $("orderBox").hidden = !ORDER_CATS.includes(cat);
   if (!$("orderBox").hidden) renderDishes();
   renderPhotos();
-  $("stars").querySelectorAll("label").forEach((l, i) => l.classList.toggle("lit", i < S.stars));
+  $("stars").innerHTML = squareStars(S.stars || 0, "data-fstar") + `<span class="mine-val">${S.stars ? S.stars.toFixed(1) : "Left side of a star = half"}</span>`;
   const line = profileLine();
   $("snap").innerHTML = !S.user ? `You need to sign in to post. <button type="button" class="btn ghost" data-go="signin" style="padding:0">Sign in →</button>`
     : line ? `This rating will count toward crowds as: <b>${esc(line)}</b>. <button type="button" class="btn ghost" data-go="profile" style="padding:0">Edit →</button>`
@@ -729,6 +827,8 @@ async function refreshExplore(){ S.crowd = {}; S.posts = {}; S.dishes = {}; awai
 
 document.addEventListener("click", async e => {
   const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.qstar){ quickRate(t.dataset.place, starFromClick(e, t, S.mine[t.dataset.place] || 0)); return; }
+  if (t.dataset.fstar){ S.stars = starFromClick(e, t, S.stars); renderRate(); return; }
   if (t.dataset.tab || t.dataset.go){
     S.tab = t.dataset.tab || t.dataset.go; render();
     if (S.tab === "rate") prepareRate();
@@ -778,6 +878,7 @@ document.addEventListener("click", async e => {
       S.open.add(id);
       const row = S.rows.find(x => x.place_id === id);
       if (!S.posts[id]) api.posts(id).then(n => { S.posts[id] = n; renderList(); }).catch(() => {});
+      if (!S.charts[id]) loadChart(id).then(renderList);
       if (!collegeData) loadColleges().then(renderList).catch(() => {});   // for college logos
       if (!S.dishes[id] && ORDER_CATS.includes(row?.category)) api.dishes(id).then(d => { S.dishes[id] = d; renderList(); }).catch(() => {});
     }
@@ -838,7 +939,7 @@ $("nearBtn").addEventListener("click", () => {
   else useMyLocation(false);
 });
 $("focus").addEventListener("change", e => { S.focus = e.target.value; renderList(); });
-$("sort").addEventListener("change", e => { S.sort = e.target.value; renderList(); });
+$("sort").addEventListener("change", e => { S.sort = e.target.value; S.sorted = false; renderList(); });
 $("school").addEventListener("change", e => {
   if (e.target.checked && filterCount() >= MAX_FILTERS){ e.target.checked = false; S.note = `You can use up to ${MAX_FILTERS} crowd traits at once.`; renderList(); return; }
   S.school = e.target.checked; S.note = ""; runSearch();
@@ -857,8 +958,6 @@ $("npCat").addEventListener("change", () => renderRate());
 $("rSearch").addEventListener("input", () => { clearTimeout(placeTimer); placeTimer = setTimeout(searchRatePlaces, 250); renderRate(); });
 $("q").addEventListener("input", e => { clearTimeout(qTimer); qTimer = setTimeout(() => { S.query = e.target.value; runSearch(); }, 300); });
 $("npCat").innerHTML = CATS.map(c => `<option>${c}</option>`).join("");
-$("stars").innerHTML = [1,2,3,4,5].map(n => `<input type="radio" name="stars" id="star${n}" value="${n}"><label for="star${n}" aria-label="${n} star${n > 1 ? "s" : ""}">★</label>`).join("");
-$("stars").addEventListener("change", e => { S.stars = +e.target.value; renderRate(); });
 $("kText").textContent = K;
 
 /* ---------------- Accounts: email + password, Google, reset ---------------- */
@@ -1072,7 +1171,7 @@ $("rateForm").addEventListener("submit", async e => {
     }
     msg.textContent = "Posting…";
     const { error } = await sb.from("reviews").upsert({
-      place_id: placeId, stars: S.stars, freq: $("rFreq").value, note: $("rNote").value.trim().slice(0, 280) || null,
+      place_id: placeId, stars: S.stars, freq: $("rFreq").value || null, note: $("rNote").value.trim().slice(0, 280) || null,
       items: items.map(i => ({ name: i.name.trim().slice(0, 80), stars: i.stars })), photos: paths,
     }, { onConflict: "place_id,user_id" });
     if (error) throw error;
@@ -1103,7 +1202,8 @@ sb.auth.onAuthStateChange((event, session) => {
         S.tab = next; S.afterAuth = null; S.authMode = "signin";
         if (next === "profile" && !S.profile){ $("pMsg").className = "msg ok"; $("pMsg").textContent = "Welcome to Sayso! Add whatever you're comfortable sharing, then save. You'll see crowd data for the traits you share."; }
       }
-      S.crowd = {}; if (S.source === "live" && S.city) runSearch();   // crowd visibility follows your profile
+      S.crowd = {}; S.mine = {}; S.cardMsg = {};
+      if (S.source === "live" && S.city) runSearch();   // crowd visibility and your own ratings follow the account
       render();
     });
   }

@@ -160,11 +160,27 @@ img{max-width:100%}
 .field > span,.field > legend{font-family:var(--f-mono);font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);padding:0}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 @media (max-width:520px){.grid2{grid-template-columns:minmax(0,1fr)}}
-.stars{display:flex;gap:6px;border:0;padding:0;margin:0}
-.stars input{position:absolute;opacity:0;pointer-events:none}
-.stars label{font-size:22px;line-height:1;cursor:pointer;color:var(--border);border:2px solid var(--navy);width:48px;height:48px;display:grid;place-items:center}
-.stars label.lit{color:var(--navy);background:var(--yellow)}
-.stars input:focus-visible + label{outline:2px solid var(--blue);outline-offset:2px}
+.stars{display:flex;flex-wrap:wrap;align-items:center;gap:10px;border:0;padding:0;margin:0}
+.qstars{display:inline-flex;gap:3px}
+.qstar{--f:0;width:34px;height:34px;flex:none;border:1.5px solid var(--navy);padding:0;cursor:pointer;font-size:17px;line-height:1;color:var(--border);
+  background:linear-gradient(90deg,var(--yellow) calc(var(--f) * 100%),var(--card) calc(var(--f) * 100%))}
+.qstar.lit{color:var(--navy)}
+.qstar:hover{border-color:var(--blue)}
+.stars .qstar{width:48px;height:48px;font-size:22px;border-width:2px}
+.rate-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.mine-val{font-family:var(--f-mono);font-size:11px;letter-spacing:.04em;color:var(--muted)}
+.rate-msg{font-size:13px;color:var(--muted)}
+.rate-msg.ok{color:var(--good)} .rate-msg.err{color:var(--red)}
+.hist-row{display:flex;flex-wrap:wrap;gap:16px 28px}
+.hist-block{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.hist-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px}
+.hist-head b{font-weight:600}
+.hist-head span{color:var(--muted)}
+.hist{display:flex;align-items:flex-end;gap:3px;height:64px;border-bottom:2px solid var(--navy)}
+.hist span{flex:1;min-height:2px;background:var(--navy)}
+.hist.crowd span{background:var(--green)}
+.hist span.zero{background:var(--border)}
+.hist-axis{display:flex;justify-content:space-between;font-family:var(--f-mono);font-size:10.5px;color:var(--muted)}
 .snap{background:var(--secondary);border:1px dashed var(--border);border-radius:12px;padding:12px 14px;font-size:14px}
 .snap b{font-weight:600}
 .msg{font-size:14px;margin:0;min-height:1.5em}
@@ -373,8 +389,8 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
         <p class="hint">Food or the place only, please, no people. Location data is removed before upload.</p>
         <input type="file" id="photoInput" accept="image/*" multiple hidden>
       </div>
-      <label class="field"><span>How often do you go?</span>
-        <select id="rFreq"><option value="first">First visit</option><option value="few">A few times</option><option value="regular">I'm a regular</option></select></label>
+      <label class="field"><span>How often do you go? (optional)</span>
+        <select id="rFreq"><option value="">Skip</option><option value="first">First visit</option><option value="few">A few times</option><option value="regular">I'm a regular</option></select></label>
       <label class="field"><span>Note (optional)</span><textarea id="rNote" maxlength="280" placeholder="What's it like? Keep it about the place, not the people."></textarea></label>
       <div class="snap" id="snap"></div>
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button type="submit" class="btn primary" id="rSubmit">Post rating →</button><p class="msg" id="rateMsg" role="status"></p></div>
@@ -542,6 +558,6 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-12-08.2"></script>
+<script src="app.js?v=2026-12-08.3"></script>
 </body>
 </html>
