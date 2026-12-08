@@ -267,7 +267,7 @@ const S = {
   cities: [], city: null, cat: "All", sel: Object.fromEntries(DK.map(d => [d, new Set()])), school: false,
   college: "", grad: "", // profile form: picked college and grad school names
   authMode: "signin", afterAuth: null, // sign-in page: "signin" | "signup" | "reset"
-  focus: "age_band", sort: "match", open: new Set(), query: "", near: null, // near = {lat,lng} when Near me is on
+  sort: "match", open: new Set(), alum: new Set(), query: "", near: null, // near = {lat,lng} when Near me is on
   rows: [], crowd: {}, posts: {}, dishes: {}, charts: {}, mine: {}, cardMsg: {}, sorted: false, openDim: null, myList: null, mySort: "new", myConfirm: null, myLoading: false, myError: "", exploreStale: false, // mine = your own stars by place loading: false, error: "", note: "",
   items: [], photos: [], removedPhotos: [], // rating form: dishes [{name,stars}], photos [{path}|{file,url}]
   user: null, profile: null, stars: 0,
@@ -329,41 +329,13 @@ async function runSearch(){
    You can only filter by, and see breakdowns for, traits you've answered in your profile.
    The database enforces this too; sample mode (invented data) stays fully open. */
 const canSee = d => S.source === "sample" || (d === "school" ? mySchools().length > 0 : d === "age_band" ? !!(S.profile?.birth_date || S.profile?.age_band) : !!S.profile?.[d]);
-const visibleDims = () => DK.filter(canSee);
 const LOCK = `<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg>`;
 function unlockLink(text){ return `<button type="button" class="linkish" data-go="${S.user ? "profile" : "signin"}">${esc(text)}</button>`; }
+const CARD_DIMS = ["age_band", "gender", "school"];
 function lockedSummary(){
-  const locked = [...DK, "school"].filter(d => !canSee(d)).map(d => d === "school" ? "college" : DIMS[d].label.toLowerCase());
-  if (!locked.length || locked.length === DK.length + 1) return "";
+  const locked = CARD_DIMS.filter(d => !canSee(d)).map(d => d === "school" ? "college" : DIMS[d].label.toLowerCase());
+  if (!locked.length || locked.length === CARD_DIMS.length) return "";
   return `<p class="locked-note">${LOCK}<span>Hidden because you haven't shared them: ${esc(locked.join(", "))}. ${unlockLink("Add them to your profile")} to see them.</span></p>`;
-}
-function compBar(placeId, dim, ratings){
-  if (!canSee(dim)) return `<p class="locked-note">${LOCK}<span>${unlockLink("Share your " + DIMS[dim].label.toLowerCase())} to see this.</span></p>`;
-  if (ratings < K) return `<div class="bar-empty">Fewer than ${K} ratings, so the crowd stays hidden</div>`;
-  const c = S.crowd[placeId];
-  if (!c) return `<div class="bar-empty">Loading crowd…</div>`;
-  if (c.hidden) return `<div class="bar-empty">Fewer than ${K} ratings, so the crowd stays hidden</div>`;
-  const parts = c.dims?.[dim] || [], opts = DIMS[dim].opts, sel = S.sel[dim];
-  const order = l => { const i = opts.indexOf(l); return i >= 0 ? i : l === "Smaller groups" ? 90 : 99; };
-  const segs = parts.filter(p => p.share > 0).sort((a, b) => order(a.label) - order(b.label)).map(p => {
-    const i = opts.indexOf(p.label);
-    return { label: p.label, share: +p.share, on: sel.has(p.label), col: i >= 0 ? `var(--c${i + 1})` : p.label === "Smaller groups" ? "var(--c-other)" : "var(--c-na)" };
-  });
-  if (!segs.length) return `<div class="bar-empty">No crowd data</div>`;
-  const pct = s => Math.round(s * 100) + "%";
-  return `<div><div class="bar${sel.size ? " dim" : ""}" role="img" aria-label="${esc(DIMS[dim].label)}: ${esc(segs.map(s => s.label + " about " + pct(s.share)).join(", "))}">${
-    segs.map(s => `<span class="${s.on ? "on" : ""}" style="flex:${s.share};background:${s.col}" title="${esc(s.label)} · about ${pct(s.share)}"></span>`).join("")}</div>
-    <ul class="legend">${segs.map(s => `<li class="${s.on ? "on" : ""}"><i style="background:${s.col}"></i>${esc(s.label)} <span class="pct">~${pct(s.share)}</span></li>`).join("")}</ul></div>`;
-}
-
-// "Colleges here": share of raters who went to each school (5+ people each); grad degrees count fully for both schools
-function collegesHtml(placeId){
-  const cols = S.crowd[placeId]?.dims?.college || [];
-  if (!cols.length) return "";
-  return `<div class="notes"><span class="strip-label">Colleges here</span><ol class="college-list">${cols.map(c => {
-    const pct = Math.round(c.share * 100), info = collegeByName(c.label) || { name: c.label };
-    return `<li>${logoHtml(info, 22)}<span class="cl-name" title="${esc(c.label)}">${esc(shortCollege(c.label))}</span><span class="cl-bar"><i style="width:${Math.min(100, pct)}%"></i></span><span class="pct">~${pct}%</span></li>`;
-  }).join("")}</ol><p class="hint">Share of raters who went there. Grad degrees count fully for both schools, so this can add up to more than 100%.</p></div>`;
 }
 const CAT_LABEL = { All: "All", Bar: "Bars", Restaurant: "Restaurants", "Coffee shop": "Coffee", "Yoga studio": "Yoga", Gym: "Gyms", Club: "Clubs", Salon: "Salons", Other: "Other" };
 function renderFilters(){
@@ -600,44 +572,74 @@ function crowdPill(r){
   if (st === "ok") return `<div class="crowd-pill ok"><b>★ ${(+r.crowd_avg_stars).toFixed(1)}</b> from your crowd · ~${Math.round((r.match_share || 0) * 100)}% of raters</div>`;
   return `<div class="crowd-pill">${st === "few" ? `Fewer than ${K} raters from your crowd` : "Nobody from your crowd has rated this yet"}</div>`;
 }
-// Who goes there, at a glance: the biggest group for every trait you can see (or the group you filtered by)
-const PLURAL = { Woman: "Women", Man: "Men" };
-// College chips read better with the short name (LSU), which needs the college list: fetch it once, then redraw
+// Who goes there, on the card: an age bar graph, a pink and blue gender bar, and an "Alumni here" list that opens
+const pctOf = s => Math.round(s * 100);
+// Alumni rows read better with the short name (LSU) and logo, which need the college list: fetch it once, then redraw
 let collegeAsked = false;
 function wantColleges(){ if (collegeData || collegeAsked) return; collegeAsked = true; loadColleges().then(renderList).catch(() => {}); }
-function statChip(kind, label, share, on, none){
-  const pct = share == null ? null : Math.round(share * 100);
-  return `<span class="stat${on ? " on" : ""}"><small>${esc(kind)}</small><b title="${esc(label)}">${esc(label)}</b>${pct == null ? (none ? `<em>${esc(none)}</em>` : "") : `<em>~${pct}%</em><i style="width:${Math.min(100, pct)}%"></i>`}</span>`;
+
+// Age: one bar per age group, tallest = biggest group. Groups under the privacy minimum show as an empty stub.
+function ageHtml(c){
+  const parts = c.dims?.age_band || [], sel = S.sel.age_band, opts = DIMS.age_band.opts;
+  const share = l => +(parts.find(p => p.label === l)?.share || 0);
+  const max = Math.max(...opts.map(l => share(l)));
+  if (!max) return `<div class="gbox"><span class="strip-label">Age</span><p class="glance-note">Too few in any one age group to show</p></div>`;
+  const said = opts.filter(l => share(l)).map(l => `${l} about ${pctOf(share(l))}%`).join(", ");
+  return `<div class="gbox"><span class="strip-label">Age</span>
+    <div class="agebars${sel.size ? " dim" : ""}" role="img" aria-label="Age of raters: ${esc(said)}">${opts.map(l => {
+      const s = share(l);
+      return `<span class="agecol${sel.has(l) ? " on" : ""}${s ? "" : " none"}" title="${esc(l)}${s ? " · about " + pctOf(s) + "%" : " · too few to show"}"><em>${s ? "~" + pctOf(s) + "%" : ""}</em><i style="height:${s ? Math.max(4, Math.round(s / max * 46)) : 2}px"></i></span>`;
+    }).join("")}</div>
+    <div class="agelabs" aria-hidden="true">${opts.map(l => `<small class="${sel.has(l) ? "on" : ""}">${esc(l)}</small>`).join("")}</div></div>`;
+}
+// Gender: one bar split pink (women) and blue (men); anything else or not shared stays grey
+function genderHtml(c){
+  const parts = c.dims?.gender || [], sel = S.sel.gender;
+  const share = l => +(parts.find(p => p.label === l)?.share || 0);
+  const w = share("Woman"), m = share("Man"), nb = share("Non-binary"), rest = Math.max(0, 1 - w - m);
+  if (!w && !m) return `<div class="gbox gender"><span class="strip-label">Gender</span><p class="glance-note">Too few to show</p></div>`;
+  const seg = (cls, s, l) => s ? `<span class="${cls}${sel.has(l) ? " on" : ""}" style="flex:${Math.round(s * 100)}"></span>` : "";
+  const leg = (cls, word, s, l) => `<li class="${sel.has(l) ? "on" : ""}"><i class="${cls}"></i>${word} <b>${s ? "~" + pctOf(s) + "%" : "too few"}</b></li>`;
+  return `<div class="gbox gender"><span class="strip-label">Gender</span>
+    <div class="genbar${sel.size ? " dim" : ""}" role="img" aria-label="Gender of raters: women ${w ? "about " + pctOf(w) + "%" : "too few to show"}, men ${m ? "about " + pctOf(m) + "%" : "too few to show"}">${seg("g-w", w, "Woman")}${seg("g-m", m, "Man")}${rest > 0.004 ? `<span class="g-o" style="flex:${Math.round(rest * 100)}"></span>` : ""}</div>
+    <ul class="genlegend">${leg("g-w", "Women", w, "Woman")}${leg("g-m", "Men", m, "Man")}${nb ? leg("g-o", "Non-binary", nb, "Non-binary") : ""}</ul></div>`;
+}
+// Alumni here: closed, it names the top school (or yours when "My school" is on); tap to open the full list
+function alumniHtml(r, c){
+  const cols = c.dims?.college || [], id = r.place_id;
+  if (!cols.length) return `<div class="alum"><div class="alum-head"><span class="strip-label">Alumni here</span><span class="alum-sum muted">No school has ${K} raters here yet</span></div></div>`;
+  wantColleges();
+  const open = S.alum.has(id), mine = S.school ? mySchools() : [];
+  const one = x => `${logoHtml(collegeByName(x.label) || { name: x.label }, 20)}<b title="${esc(x.label)}">${esc(shortCollege(x.label))}</b><span class="apct">~${pctOf(x.share)}%</span>`;
+  let sum, shown = 1;
+  if (mine.length){
+    const hit = cols.filter(x => mine.some(s => norm(s) === norm(x.label)));
+    shown = hit.length;
+    sum = hit.length ? hit.map(one).join("") : `<b>${esc(mine.map(shortCollege).join(" or "))}</b><span class="apct">too few to show</span>`;
+  } else sum = one(cols[0]);
+  const more = cols.length - shown;
+  return `<div class="alum">
+    <button type="button" class="alum-head${mine.length ? " on" : ""}" data-alum="${esc(id)}" aria-expanded="${open}">
+      <span class="strip-label">Alumni here</span>
+      <span class="alum-sum">${sum}${more > 0 ? `<small>+${more} more</small>` : ""}</span>
+      <span class="caret" aria-hidden="true">${open ? "▴" : "▾"}</span>
+    </button>
+    ${open ? `<div class="alum-body"><ol class="college-list">${cols.map(x => {
+      const pct = pctOf(x.share), info = collegeByName(x.label) || { name: x.label };
+      return `<li>${logoHtml(info, 22)}<span class="cl-name" title="${esc(x.label)}">${esc(shortCollege(x.label))}</span><span class="cl-bar"><i style="width:${Math.min(100, pct)}%"></i></span><span class="pct">~${pct}%</span></li>`;
+    }).join("")}</ol><p class="hint">Share of raters who went to each school. Only schools with ${K} or more raters are listed. Grad degrees count for both schools, so this can add up to more than 100%.</p></div>` : ""}</div>`;
 }
 function glanceHtml(r){
-  if (!visibleDims().length && !canSee("school")) return "";
+  const age = canSee("age_band"), gen = canSee("gender"), alum = canSee("school");
+  if (!age && !gen && !alum) return "";
   if (!r.ratings) return "";
   if (r.ratings < K) return `<p class="glance-note">Needs ${K} ratings to show who goes there. It has ${r.ratings}.</p>`;
   const c = S.crowd[r.place_id];
   if (!c) return `<p class="glance-note">Loading who goes there…</p>`;
   if (c.hidden) return `<p class="glance-note">Needs ${K} ratings to show who goes there.</p>`;
-  const chips = [];
-  for (const d of visibleDims()){
-    const parts = (c.dims?.[d] || []).filter(p => p.label !== "Smaller groups" && p.label !== "Not shared");
-    const sel = S.sel[d];
-    if (sel.size){
-      const hit = parts.filter(p => sel.has(p.label));
-      chips.push(statChip(DIMS[d].label, [...sel].map(v => PLURAL[v] || v).join(", "), hit.length ? hit.reduce((s, p) => s + +p.share, 0) : null, true, "too few to show"));
-    } else {
-      const top = [...parts].sort((x, y) => y.share - x.share)[0];
-      chips.push(top ? statChip(DIMS[d].label, PLURAL[top.label] || top.label, +top.share, false) : statChip(DIMS[d].label, "Mixed", null, false));
-    }
-  }
-  if (canSee("school")){
-    const cols = c.dims?.college || [], mine = mySchools();
-    if (cols.length) wantColleges();
-    if (S.school && mine.length){
-      const hit = cols.filter(x => mine.some(m => norm(m) === norm(x.label)));
-      chips.push(statChip("College", mine.map(shortCollege).join(" or "), hit.length ? hit.reduce((s, x) => s + +x.share, 0) : null, true, "too few to show"));
-    } else if (cols.length) chips.push(statChip("College", shortCollege(cols[0].label), +cols[0].share, false));
-  }
-  if (!chips.length) return "";
-  return `<div class="glance"><span class="strip-label">Who goes there</span><div class="glance-chips">${chips.join("")}</div></div>`;
+  return `<div class="glance"><span class="strip-label">Who goes there</span>
+    ${age || gen ? `<div class="glance-grid${age && gen ? "" : " one"}">${age ? ageHtml(c) : ""}${gen ? genderHtml(c) : ""}</div>` : ""}
+    ${alum ? alumniHtml(r, c) : ""}</div>`;
 }
 
 function renderList(){
@@ -675,7 +677,7 @@ function renderList(){
     return;
   }
 
-  const notice = visibleDims().length ? "" : `<div class="notice">${LOCK}<span>${unlockLink(S.user ? "Answer a few profile questions" : "Sign in and answer a few questions")} to see who goes to each place. You see the traits you share.</span></div>`;
+  const notice = CARD_DIMS.some(canSee) ? "" : `<div class="notice">${LOCK}<span>${unlockLink(S.user ? "Answer a few profile questions" : "Sign in and answer a few questions")} to see who goes to each place. You see the traits you share.</span></div>`;
   $("list").innerHTML = notice + rows.map(r => {
     const open = S.open.has(r.place_id);
     const posts = S.posts[r.place_id] || [], dishes = S.dishes[r.place_id] || [];
@@ -692,9 +694,8 @@ function renderList(){
       </div>
       ${glanceHtml(r)}
       ${S.source === "live" ? rateRowHtml(r) : ""}
-      ${open ? `<div class="detail">${chartHtml(r.place_id)}${visibleDims().map(d => `<div class="strip"><span class="strip-label">${DIMS[d].label}</span>${compBar(r.place_id, d, r.ratings)}</div>`).join("")}
+      ${open ? `<div class="detail">${chartHtml(r.place_id)}
         ${lockedSummary()}
-        ${canSee("school") ? collegesHtml(r.place_id) : ""}
         ${dishes.length ? `<div class="notes"><span class="strip-label">Top dishes</span><ol class="top-dishes">${dishes.map((d, i) => `<li><span class="rk">${i + 1}</span><span><b>${esc(d.dish)}</b> <span class="st">★ ${(+d.avg_stars).toFixed(1)}</span></span><small>${d.orders} order${d.orders === 1 ? "" : "s"}</small></li>`).join("")}</ol></div>` : ""}
         ${posts.length ? `<div class="notes"><span class="strip-label">Recent posts</span>${posts.map(x => `<div class="post">
             <div><span class="nst">★ ${+x.stars}</span><small class="meta">${esc(FREQ[x.freq] || "")}${x.posted_on ? " · " + esc(x.posted_on) : ""}</small></div>
@@ -1078,9 +1079,13 @@ document.addEventListener("click", async e => {
     const d = t.dataset.dim, s = S.sel[d], v = t.dataset.val, hadFilter = filterCount() > 0;
     if (!s.has(v) && !s.size && filterCount() >= MAX_FILTERS){ S.note = `You can combine up to ${MAX_FILTERS} filters. Remove one to add another.`; renderList(); return; }
     S.note = ""; s.has(v) ? s.delete(v) : s.add(v);
-    if (s.size) S.focus = d;
     if (!hadFilter && filterCount() > 0 && !S.near) S.sort = "match";    // first filter: rank by how well places match
     renderFilters(); runSearch(); return;
+  }
+  if (t.dataset.alum){
+    const id = t.dataset.alum;
+    if (S.alum.has(id)) S.alum.delete(id); else S.alum.add(id);
+    renderList(); return;
   }
   if (t.dataset.open){
     const id = t.dataset.open;
@@ -1089,7 +1094,6 @@ document.addEventListener("click", async e => {
       const row = S.rows.find(x => x.place_id === id);
       if (!S.posts[id]) api.posts(id).then(n => { S.posts[id] = n; renderList(); }).catch(() => {});
       if (!S.charts[id]) loadChart(id).then(renderList);
-      if (!collegeData) loadColleges().then(renderList).catch(() => {});   // for college logos
       if (!S.dishes[id] && ORDER_CATS.includes(row?.category)) api.dishes(id).then(d => { S.dishes[id] = d; renderList(); }).catch(() => {});
     }
     renderList(); return;
@@ -1112,7 +1116,7 @@ document.addEventListener("click", async e => {
     const myAge = ageBandOf(S.profile.birth_date) || S.profile.age_band;
     if (myAge) S.sel.age_band.add(myAge);
     if (S.profile.gender) S.sel.gender.add(S.profile.gender);
-    S.focus = myAge ? "age_band" : "gender"; S.note = ""; S.openDim = null;
+    S.note = ""; S.openDim = null;
     if (!S.near) S.sort = "match";
     renderFilters(); runSearch(); return;
   }

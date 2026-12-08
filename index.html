@@ -361,18 +361,49 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 .score.none .score-count{font-style:italic}
 .crowd-pill{align-self:flex-start;margin-top:8px;background:var(--secondary);border-left:4px solid var(--border);padding:5px 10px;font-size:13.5px}
 .crowd-pill.ok{background:var(--green-soft);border-color:var(--green)}
-.glance{display:flex;flex-direction:column;gap:8px}
-.glance-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px}
-.stat{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:1px 8px;border:1px solid var(--border);padding:8px 10px 11px;overflow:hidden;min-width:0}
-.stat small{grid-column:1 / -1;font-family:var(--f-mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
-.stat b{font-weight:600;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.stat em{font-style:normal;font-family:var(--f-mono);font-size:13px;font-weight:500;color:var(--navy);white-space:nowrap}
-.stat i{position:absolute;left:0;bottom:0;height:4px;background:var(--navy)}
-.stat.on{border-color:var(--navy);background:var(--green-soft)}
-.stat.on i{background:var(--green)}
+.glance{display:flex;flex-direction:column;gap:8px;--pink:oklch(76% .15 352)}
+.glance-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px}
+.glance-grid.one{grid-template-columns:minmax(0,1fr)}
+.gbox{display:flex;flex-direction:column;gap:8px;border:1px solid var(--border);padding:10px 12px 9px;min-width:0}
+.gbox .strip-label,.alum .strip-label{padding:0}
+.agebars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;align-items:end;height:64px;border-bottom:2px solid var(--navy)}
+.agecol{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-width:0}
+.agecol em{font-style:normal;font-family:var(--f-mono);font-size:11.5px;font-weight:500;line-height:1;color:var(--navy);white-space:nowrap}
+.agecol i{display:block;width:100%;max-width:46px;background:var(--navy)}
+.agecol.none i{background:var(--border)}
+.agebars.dim .agecol:not(.on) i{background:var(--border)}
+.agebars.dim .agecol:not(.on) em{color:var(--muted)}
+.agebars .agecol.on i{background:var(--green)}
+.agelabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:-4px}
+.agelabs small{font-family:var(--f-mono);font-size:10.5px;color:var(--muted);text-align:center;white-space:nowrap}
+.agelabs small.on{color:var(--navy);font-weight:600}
+.gbox.gender .genbar{margin-top:auto}
+.gbox.gender .genlegend{margin-bottom:auto}
+.genbar{display:flex;height:24px;border:1.5px solid var(--navy);background:var(--secondary);overflow:hidden}
+.genbar span{display:block;min-width:0}
+.g-w{background:var(--pink)} .g-m{background:var(--blue)} .g-o{background:var(--secondary)}
+.genbar.dim span:not(.on){opacity:.3}
+.genlegend{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px}
+.genlegend li{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.genlegend i{flex:none;width:12px;height:12px;border:1.5px solid var(--navy)}
+.genlegend b{font-family:var(--f-mono);font-weight:500;font-size:13px}
+.genlegend li.on{font-weight:700}
+.alum{border:1px solid var(--border)}
+.alum-head{display:flex;align-items:center;gap:12px;width:100%;min-width:0;border:0;background:none;padding:10px 12px;text-align:left;color:var(--navy)}
+button.alum-head{cursor:pointer}
+button.alum-head:hover{background:var(--secondary)}
+.alum-head.on,button.alum-head.on:hover{background:var(--green-soft)}
+.alum-head .strip-label{flex:none}
+.alum-sum{display:flex;align-items:center;gap:7px;flex:1;min-width:0;overflow:hidden;white-space:nowrap;font-size:14.5px}
+.alum-sum b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.alum-sum .apct{flex:none;font-family:var(--f-mono);font-size:13px;font-weight:500;margin-right:6px}
+.alum-sum small{flex:none;color:var(--muted);font-size:12.5px}
+.alum-sum.muted{color:var(--muted);font-size:13px}
+.alum-head .caret{flex:none;font-size:11px}
+.alum-body{display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px;border-top:1px dashed var(--border)}
 .glance-note{margin:0;font-size:13px;color:var(--muted)}
 .t-stars::first-letter{color:var(--star)}
-@media (max-width:520px){.ptile{width:52px;height:52px;font-size:22px}.score-num{font-size:23px}.starbar{font-size:20px}.glance-chips{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.ptile{width:52px;height:52px;font-size:22px}.score-num{font-size:23px}.starbar{font-size:20px}.glance-grid{grid-template-columns:minmax(0,1fr)}.agebars{gap:4px}.agelabs{gap:4px}}
 
 .bottomnav{display:none}
 @media (max-width:760px){
@@ -669,6 +700,6 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-12-08.10"></script>
+<script src="app.js?v=2026-12-08.11"></script>
 </body>
 </html>
