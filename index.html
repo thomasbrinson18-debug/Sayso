@@ -403,7 +403,7 @@ button.alum-head:hover{background:var(--secondary)}
 .alum-body{display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px;border-top:1px dashed var(--border)}
 .glance-note{margin:0;font-size:13px;color:var(--muted)}
 .t-stars::first-letter{color:var(--star)}
-@media (max-width:520px){.ptile{width:52px;height:52px;font-size:22px}.score-num{font-size:23px}.starbar{font-size:20px}.glance-grid{grid-template-columns:minmax(0,1fr)}.agebars{gap:4px}.agelabs{gap:4px}}
+@media (max-width:520px){.ptile{width:52px;height:52px;font-size:22px}.score-num{font-size:23px}.starbar{font-size:20px}.glance-grid{grid-template-columns:minmax(0,1fr)}.agebars{gap:4px}.agelabs{gap:4px}.alum-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.alum-head .caret{grid-column:2;grid-row:1}.alum-sum{grid-column:1 / -1;grid-row:2}}
 
 .bottomnav{display:none}
 @media (max-width:760px){
@@ -700,6 +700,6 @@ button.alum-head:hover{background:var(--secondary)}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-12-08.11"></script>
+<script src="app.js?v=2026-12-08.12"></script>
 </body>
 </html>
