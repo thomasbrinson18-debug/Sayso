@@ -289,7 +289,7 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* ===== Layout v2: search-first header, compact filter bar, your ratings on the home page, phone bottom nav ===== */
-.appbar .bar{gap:10px 16px}
+.appbar .topbar{gap:10px 16px}
 .brand{border:0;background:none;padding:0;cursor:pointer;color:var(--navy)}
 .search{flex:1 1 300px;display:flex;align-items:center;min-width:0;height:42px;border:2px solid var(--navy);background:var(--card)}
 .search:focus-within{outline:2px solid var(--blue);outline-offset:2px}
@@ -348,7 +348,7 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 .bottomnav{display:none}
 @media (max-width:760px){
   .appbar .tabs,.appbar .rate-cta{display:none}
-  .appbar .bar{gap:8px 10px}
+  .appbar .topbar{gap:8px 10px}
   .brand{order:1} #authBtn{order:2;margin-left:auto} .search{order:3;flex-basis:100%}
   .strip-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
   .bottomnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;inset:auto 0 0 0;z-index:9;background:var(--cream);border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -361,7 +361,7 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 <body>
 
 <header class="appbar">
-  <div class="gutter bar">
+  <div class="gutter topbar">
     <button type="button" class="brand" data-go="explore" data-home="1" aria-label="Sayso home">
       <svg viewBox="690 440 640 960" role="img" aria-label="Sayso logo">
         <g stroke="#000" stroke-width="12" stroke-linejoin="round">
@@ -640,6 +640,6 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-12-08.5"></script>
+<script src="app.js?v=2026-12-08.6"></script>
 </body>
 </html>
