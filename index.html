@@ -312,7 +312,8 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 .hero .btn.on-navy:hover{background:oklch(30% .05 249.5)}
 .banner{margin:16px auto 0}
 
-.explore{display:flex;flex-direction:column;gap:16px;max-width:860px;margin:0 auto}
+.explore{display:flex;flex-direction:column;align-items:stretch;gap:16px;max-width:860px;margin:0 auto}
+.explore > *,.filterbar > *{min-width:0}
 .rhead{margin-bottom:0}
 .filterbar{display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px}
 .cats{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
@@ -640,6 +641,6 @@ select:disabled,input:disabled{background:var(--secondary);color:var(--muted);cu
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <!-- bump the ?v= on every release so browsers don't mix a new page with an old cached script -->
-<script src="app.js?v=2026-12-08.6"></script>
+<script src="app.js?v=2026-12-08.7"></script>
 </body>
 </html>
